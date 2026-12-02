@@ -14,10 +14,19 @@
     <p class="nodata">No tickets match this QA metric.</p>
   <% else %>
     <div class="autoscroll"><table class="list">
-      <thead><tr><th scope="col">Ticket</th><th scope="col">Project</th><th scope="col">Due date</th></tr></thead>
+      <thead><tr><th scope="col">Ticket</th><th scope="col">Project</th>
+        <% if @qa_detail_queue %><th scope="col">QA Gate</th><th scope="col">Assigned To at Cutoff</th><% end %>
+        <th scope="col">Due date</th></tr></thead>
       <tbody>
         <% @qa_detail_issues.each do |issue| %>
-          <tr><td><%= qa_ticket_link(issue) %></td><td><%= issue.project.name %></td><td><%= format_date(issue.due_date) if issue.due_date %></td></tr>
+          <tr><td><%= qa_ticket_link(issue) %></td><td><%= issue.project.name %></td>
+            <% if @qa_detail_queue %>
+              <% row = @qa_detail_queue.fetch(issue.id); assignee_id = row[:assignee_id] %>
+              <td><%= TicketJourneyQaReport::GATE_ROLES.fetch(row[:status]) %> (<%= row[:status] %>)</td>
+              <td><%= assignee_id ? (@qa_detail_assignees[assignee_id]&.name || 'Assignee unavailable') : 'Unassigned' %></td>
+            <% end %>
+            <td><%= format_date(issue.due_date) if issue.due_date %></td>
+          </tr>
         <% end %>
       </tbody>
     </table></div>

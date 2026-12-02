@@ -129,6 +129,27 @@ class TicketJourneyQaReportTest < ActiveSupport::TestCase
     assert_empty source.calculate(range: start..finish)[:sets][:queue]
   end
 
+  test 'queue groups every ticket once by its report-date assignee' do
+    rows = [{ assignee_id: 3 }, { assignee_id: 4 }, { assignee_id: 5 }, {}]
+    groups = TicketJourneyQaDashboardSummary.queue_by_assignee(rows, [3, 4])
+
+    assert_equal({ '3' => [rows[0]], '4' => [rows[1]], 'other' => [rows[2]], 'unassigned' => [rows[3]] }, groups)
+  end
+
+  test 'Task feedback duration uses the latest recorded Feedback visit' do
+    day = Date.new(2026, 11, 12).in_time_zone
+    events = [
+      change(1, 'New', 'Feedback').merge(at: day),
+      change(2, 'Feedback', 'In Progress').merge(at: day + 1.day),
+      change(3, 'In Progress', 'Feedback').merge(at: day + 3.days),
+      change(4, 'Feedback', 'Done').merge(at: day + 5.days)
+    ]
+
+    assert_equal 2.0, TicketJourneyQaReport.feedback_days(events, 'Done', day + 6.days)
+    assert_equal 0.5, TicketJourneyQaReport.feedback_days(events.first(3), 'Feedback', day + 3.days + 12.hours)
+    assert_nil TicketJourneyQaReport.feedback_days([events.last], 'Done', day + 6.days)
+  end
+
   private
 
   def change(id, from, to, actor: nil, reason: nil)

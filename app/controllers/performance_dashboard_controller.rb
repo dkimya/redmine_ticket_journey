@@ -331,7 +331,7 @@ class PerformanceDashboardController < ApplicationController
     return render_403 unless User.current.allowed_to?(:view_performance_dashboard, @project)
 
     issue = Issue.visible(User.current).where(project_id: performance_project_ids)
-      .joins(:tracker).where(trackers: { name: TicketJourneyPerformance::TRACKERS }).find(params[:issue_id])
+      .joins(:tracker).where(trackers: { name: TicketJourneyQaReport::TECHNICAL_TRACKERS }).find(params[:issue_id])
     return render_403 unless qa_correction_allowed?(issue)
     return render_404 unless %w[exclude reinstate].include?(params[:decision])
 
@@ -381,6 +381,7 @@ class PerformanceDashboardController < ApplicationController
       member_roles: { role_id: qa_roles.keys })
     @qa_testers = alphabetical_owners(User.active.where(id: members.select(:user_id)))
     return render_404 unless (@qa_tester_ids - @qa_testers.map(&:id)).empty?
+    @qa_comparison_testers = @qa_tester_ids.empty? ? @qa_testers : @qa_testers.select { |tester| @qa_tester_ids.include?(tester.id) }
     memberships = members.distinct.pluck('members.user_id', 'member_roles.role_id', 'members.project_id')
     @qa_roles_by_tester = memberships.group_by(&:first)
       .transform_values { |pairs| pairs.map { |_user_id, role_id, _project_id| qa_roles.fetch(role_id) }.uniq }
@@ -394,11 +395,13 @@ class PerformanceDashboardController < ApplicationController
         memberships.filter_map { |user_id, _role_id, project_id| project_id if @qa_tester_ids.include?(user_id) }.uniq
       end
       @qa_report = TicketJourneyQaReport.new(project_ids: project_ids, user: User.current,
-        finish: cutoff, start: @period_start, tester_ids: @qa_tester_ids, tester_roles: @qa_roles_by_tester).calculate
+        finish: cutoff, start: @period_start, tester_ids: @qa_tester_ids, tester_roles: @qa_roles_by_tester,
+        include_tasks: params[:qa_detail].blank?).calculate
       @qa_summary_source = TicketJourneyQaDashboardSummary.new(@qa_report, roles: @qa_available_roles)
       return render_qa_detail if params[:qa_detail].present?
 
       @qa_summary = @qa_summary_source.calculate
+      @qa_queue_groups = TicketJourneyQaDashboardSummary.queue_by_assignee(@qa_report.queue, @qa_comparison_testers.map(&:id))
       if @period_start
         @qa_trends = TicketJourneyPeriodicReturns.intervals(@period_start, @period_end).map do |first, last|
           summary = @qa_summary_source.calculate(range: first..last)
@@ -436,8 +439,10 @@ class PerformanceDashboardController < ApplicationController
     end
     summary = @qa_summary_source.calculate(actor: tester&.id, range: range)
     role = params[:qa_gate].presence
+    queue_metric = %w[queue due_soon].include?(metric)
     if role
-      return render_404 unless @qa_available_roles.include?(role)
+      available_roles = queue_metric ? TicketJourneyQaDashboardSummary::ROLES : @qa_available_roles
+      return render_404 unless available_roles.include?(role)
       return render_404 if tester && !@qa_roles_by_tester.fetch(tester.id, []).include?(role)
 
       gate = summary[:workflow][role]
@@ -449,14 +454,31 @@ class PerformanceDashboardController < ApplicationController
 
       rows = summary[:sets].fetch(metric.to_sym)
     end
+    queue_group = params[:qa_queue_assignee].presence
+    if queue_group
+      return render_404 unless metric == 'queue' && !tester && !range
+
+      group_tester = @qa_comparison_testers.find { |user| user.id.to_s == queue_group }
+      group_label = TicketJourneyQaDashboardSummary::QUEUE_GROUPS[queue_group] || group_tester&.name
+      return render_404 unless group_label
+
+      rows = TicketJourneyQaDashboardSummary.queue_by_assignee(rows, @qa_comparison_testers.map(&:id))
+        .fetch(queue_group, [])
+    end
     label = @period_start && metric == 'queue' ? 'Test Queue at Report End' : TicketJourneyQaDashboardSummary::METRICS.fetch(metric)
-    @qa_detail_title = [label, role, tester&.name].compact.join(' — ')
+    @qa_detail_title = [label, role, tester&.name, group_label].compact.join(' — ')
     issues = rows.map { |row| row[:issue] }.uniq(&:id).sort_by(&:id)
     @qa_detail_count = issues.size
     @qa_detail_page_count = [(@qa_detail_count / 100.0).ceil, 1].max
     @qa_detail_page = params[:page].to_i.clamp(1, @qa_detail_page_count)
     @qa_detail_issues = issues.slice((@qa_detail_page - 1) * 100, 100)
-    @qa_detail_params = @qa_params.merge(qa_detail: metric, qa_gate: role, qa_actor: tester&.id, qa_bucket: params[:qa_bucket].presence)
+    @qa_detail_params = @qa_params.merge(qa_detail: metric, qa_gate: role, qa_actor: tester&.id,
+      qa_bucket: params[:qa_bucket].presence, qa_queue_assignee: queue_group)
+    if queue_metric
+      @qa_detail_queue = rows.index_by { |row| row[:issue].id }
+      ids = @qa_detail_issues.filter_map { |issue| @qa_detail_queue.fetch(issue.id)[:assignee_id] }
+      @qa_detail_assignees = Principal.where(id: ids.uniq).index_by(&:id)
+    end
     @qa_detail_range = range
     @qa_detail_pairing = summary[:paired] if metric == 'efficiency'
     render :qa_detail

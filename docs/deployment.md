@@ -58,8 +58,11 @@ For the tester filter, check that an existing QA or QA-L2 role is assigned to th
 intended users in the project hierarchy. With two testers who worked on the same
 ticket, compare the full team view, each individual selection, and both testers
 selected together. Verify that credits, penalties and booked time follow their
-respective actors, the ticket's CW is counted once in the selected totals, and
-the Live queue is the same across selections.
+respective actors and the ticket's CW is counted once in the selected totals.
+In both QA views, reconcile the linked tester, Other Assignees, and Unassigned
+queue counts with the team total. Verify a ticket reassigned after the cutoff
+appears under the earlier assignee. Confirm Task (Business Jobs) contributes
+only to Task Feedback time, including visible manager-logged testing entries.
 
 ## Live Time owner leaderboard
 

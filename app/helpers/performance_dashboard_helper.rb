@@ -181,6 +181,16 @@ module PerformanceDashboardHelper
     qa_dashboard_link(label, metric, **filters)
   end
 
+  def qa_queue_count_cells(rows, assignee: nil)
+    filters = assignee ? { qa_queue_assignee: assignee } : {}
+    gates = rows.group_by { |row| TicketJourneyQaReport::GATE_ROLES.fetch(row[:status]) }
+    cells = TicketJourneyQaDashboardSummary::ROLES.map do |role|
+      content_tag(:td, qa_ticket_count_link(gates.fetch(role, []), 'queue', qa_gate: role, **filters))
+    end
+    cells << content_tag(:td, qa_ticket_count_link(rows, 'queue', **filters))
+    safe_join(cells)
+  end
+
   def qa_number_link(value, metric, **filters)
     return 'N/A' if value.nil?
 

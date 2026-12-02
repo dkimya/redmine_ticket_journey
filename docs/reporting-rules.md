@@ -4,8 +4,9 @@
 
 Live uses visible open tickets at the selected date, with Feedback and Final Check
 in the QA team queue. Periodic uses tickets with recorded completion in the period
-and completed status at its end. Both use the Performance tracker and project
-scope. Tested CW uses usable current visible weights once per ticket for the team
+and completed status at its end. Technical QA covers Bug, Change Request /
+Improvement, and Feature in the report's visible project scope. Tested CW uses
+usable current visible weights once per ticket for the team
 and once per ticket, tester and role for gate verdicts. Status-change actors,
 not current Ticket Owner, determine gate attribution.
 
@@ -14,8 +15,7 @@ the selected visible project hierarchy. With a selection, verdicts and false
 passes follow the gate actor, Bug credit follows the Bug creator, escapes
 follow the source closure actor, and testing hours follow the booked user.
 Selected-tester totals count each ticket once. The default full team view
-keeps other historical actors and pending attribution visible. The QA queue is
-shared across testers in the selected project scope.
+keeps other historical actors and pending attribution visible.
 
 Only a same-journal False QA Pass reason on a return from Review, Ready to Merge
 or Final Check can deduct the ticket's CW from the preceding Feedback-to-
@@ -37,11 +37,14 @@ selection limits the report to visible projects where the selected users have
 a QA role. QA comes from Feedback and QA-L2 from Final Check. The project
 workflow table uses the latest recorded verdict per ticket and gate across
 those projects. Tester comparisons use each recorded actor. A gate
-that none of the selected testers holds displays N/A. The Periodic queue is a
-snapshot of tickets in Feedback or Final Check at the report end date, including
-carry-in. Queued tickets are outside the Periodic completion metrics. The
-due-soon subset uses the current due date from the report date through three
-calendar days later.
+that none of the selected testers holds displays N/A for verdicts. Both QA
+queues cover Feedback and Final Check at the report cutoff, including carry-in.
+The queue groups each ticket once by its Redmine Assigned To value at cutoff.
+The assignee gets a named row when listed in Tester Comparison. Other Assignees
+covers all remaining assigned tickets, including assignments outside the
+filter. Unassigned covers blank assignments. Queued tickets are outside the
+Periodic completion metrics. The due-soon subset uses the current due date
+from the report date through three calendar days later.
 
 Calendar duration measures recorded gate entry to verdict, or to the report
 cutoff while still waiting, using elapsed calendar days. A missing recorded
@@ -53,6 +56,14 @@ testing hours booked by the same tester on the ticket. A ticket's weight counts
 once per tester and once in the pooled team result. Team rates divide pooled
 weight by pooled matching hours. Logged totals include visible testing hours
 through the report cutoff, including earlier work on the closed ticket cohort.
+
+Task Feedback reports only time for Task (Business Jobs) in the same project
+scope. It uses open tasks in Live and tasks completed in the period in
+Periodic. Average calendar duration uses each task's latest recorded Feedback
+visit, through the cutoff if still waiting. Logged hours use visible direct
+Test / QA / Feedback entries through the cutoff across all contributors in
+those projects, including managers. Tasks do not contribute to technical QA
+workflow, scoring, queue, or trends.
 
 ## Time Work / Rework
 

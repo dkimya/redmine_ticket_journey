@@ -2,6 +2,7 @@
 # contribute once per ticket; the most recent verdict determines its outcome.
 class TicketJourneyQaDashboardSummary
   ROLES = TicketJourneyQaReport::GATE_ROLES.values.freeze
+  QUEUE_GROUPS = { 'other' => 'Other Assignees', 'unassigned' => 'Unassigned' }.freeze
   METRICS = {
     'tickets' => 'Scoped tickets', 'bugs' => 'Bugs', 'found' => 'Bugs found',
     'false_passes' => 'False Passes', 'escapes' => 'Test Escapes', 'score' => 'QA score contributors',
@@ -78,6 +79,20 @@ class TicketJourneyQaDashboardSummary
 
   def self.ticket_weight(rows)
     rows.uniq { |row| row[:issue].id }.sum { |row| row[:weight].to_f }
+  end
+
+  def self.queue_by_assignee(rows, tester_ids)
+    ids = tester_ids.to_set
+    rows.group_by do |row|
+      id = row[:assignee_id]
+      if id.nil?
+        'unassigned'
+      elsif ids.include?(id)
+        id.to_s
+      else
+        'other'
+      end
+    end
   end
 
   private

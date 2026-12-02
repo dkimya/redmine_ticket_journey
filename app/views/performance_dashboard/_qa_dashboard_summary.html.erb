@@ -26,7 +26,7 @@
         <tr class="<%= parent ? 'performance-qa-workflow-child' : 'performance-qa-workflow-group' %>">
           <th scope="row"<% if parent %> aria-label="<%= label %> (included in <%= parent %>)"<% end %>><%= label %></th>
           <% summary[:workflow].each do |role, metrics| %>
-            <% applicable = available_roles.include?(role) %>
+            <% applicable = %w[queue due_soon].include?(metric) || available_roles.include?(role) %>
             <td><%= applicable ? qa_ticket_count_link(metrics.fetch(metric.to_sym), metric, qa_gate: role) : 'N/A' %></td>
           <% end %>
         </tr>
@@ -39,11 +39,11 @@
   </table></div>
   <p>Each ticket counts once per gate, using its latest recorded verdict across the report’s projects.
     <% if periodic %>
-      The shared queue shows tickets waiting in Feedback or Final Check at the end of <%= format_date(@period_end) %>, including tickets already waiting when the period began.
+      The team queue shows tickets waiting in Feedback or Final Check at the end of <%= format_date(@period_end) %>, including tickets already waiting when the period began.
     <% else %>
-      The Live queue is shared by gate.
+      The team queue shows tickets waiting in Feedback or Final Check on the report date.
     <% end %>
-    <% if available_roles.size < TicketJourneyQaDashboardSummary::ROLES.size %>N/A indicates that none of the selected testers holds that role.<% end %>
+    <% if available_roles.size < TicketJourneyQaDashboardSummary::ROLES.size %>Verdict totals show N/A for a role none of the selected testers holds.<% end %>
     Close to due date covers the report date through the next three calendar days.</p>
 </section>
 

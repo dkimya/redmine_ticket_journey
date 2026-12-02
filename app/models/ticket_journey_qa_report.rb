@@ -1,4 +1,6 @@
 class TicketJourneyQaReport
+  TASK_TRACKER = 'Task (Business Jobs)'.freeze
+  TECHNICAL_TRACKERS = ['Bug', 'Change Request / Improvement', 'Feature'].freeze
   GATES = ['Feedback', 'Final Check'].freeze
   GATE_ROLES = { 'Feedback' => 'QA', 'Final Check' => 'QA-L2' }.freeze
   FALSE_PASS_SOURCES = ['Review', 'Ready to Merge', 'Final Check'].freeze
@@ -86,7 +88,7 @@ class TicketJourneyQaReport
   attr_reader :queue, :bugs, :returns, :return_reasons, :passes, :tested,
               :time, :time_unavailable, :activity_configured, :detected_field, :dashboard_rows
 
-  def initialize(project_ids:, user:, finish:, start: nil, tester_ids: [], tester_roles: nil)
+  def initialize(project_ids:, user:, finish:, start: nil, tester_ids: [], tester_roles: nil, include_tasks: false)
     @user, @start, @finish = user, start, finish
     @tester_ids = tester_ids.to_set
     @tester_roles = tester_roles
@@ -94,8 +96,9 @@ class TicketJourneyQaReport
     @statuses = IssueStatus.all.index_by { |status| status.id.to_s }
     fields = IssueCustomField.where(name: DETECTED_BY).limit(2).to_a
     @detected_field = fields.first if fields.one?
+    trackers = include_tasks ? TECHNICAL_TRACKERS + [TASK_TRACKER] : TECHNICAL_TRACKERS
     @issues = Issue.visible(user).where(project_id: project_ids)
-      .joins(:tracker).where(trackers: { name: TicketJourneyPerformance::TRACKERS })
+      .joins(:tracker).where(trackers: { name: trackers })
     @queue, @bugs, @returns, @passes = [], [], [], []
     @return_reasons = Hash.new(0)
     @tested = []
@@ -103,6 +106,7 @@ class TicketJourneyQaReport
     @time = { work: 0.0, rework: 0.0 }
     @tester_time = Hash.new { |hash, id| hash[id] = { work: 0.0, rework: 0.0 } }
     @time_unavailable = 0
+    @task_time = { days: 0.0, measured: 0, hours: 0.0, visible: 0, unavailable: 0 }
     @activity_ids = TimeEntryActivity.where(name: TEST_ACTIVITY).pluck(:id, :name).filter_map do |id, name|
       id if name == TEST_ACTIVITY
     end
@@ -114,10 +118,37 @@ class TicketJourneyQaReport
       columns = Issue.column_names.reject { |name| name == 'description' }.map { |name| "issues.#{name}" }
       @issues.where('issues.created_on <= ?', @cutoff).select(columns).preload(:project, :tracker)
         .find_in_batches(batch_size: TicketJourneyPerformance::BATCH_SIZE) do |batch|
-        scan(batch)
+          tasks, technical = batch.partition { |issue| issue.tracker.name == TASK_TRACKER }
+          scan(technical) if technical.any?
+          scan_task_feedback(tasks) if tasks.any?
       end
+      assign_queue_at_cutoff
     end
     self
+  end
+
+  def task_feedback
+    { duration: (@task_time[:days] / @task_time[:measured] if @task_time[:measured].positive?),
+      hours: (@task_time[:hours] if activity_configured && (@task_time[:visible].positive? || @task_time[:unavailable].zero?)),
+      time_unavailable: @task_time[:unavailable] }
+  end
+
+  def self.feedback_days(changes, status, cutoff)
+    entered = nil
+    days = nil
+    changes.each do |change|
+      from, to, at = change.values_at(:from, :to, :at)
+      next if from == to
+
+      if to == 'Feedback'
+        entered = at
+        days = nil
+      elsif from == 'Feedback'
+        days = calendar_days(entered, at)
+        entered = nil
+      end
+    end
+    status == 'Feedback' ? calendar_days(entered, cutoff) : days
   end
 
   def self.correction_history(ids)
@@ -163,12 +194,12 @@ class TicketJourneyQaReport
     @tester_ids.empty? || @tester_ids.include?(id)
   end
 
-  def testing_entries(ids)
+  def testing_entries(ids, tester_ids: @tester_ids)
     return {} if !activity_configured || ids.empty?
 
     scope = TimeEntry.visible(@user).where(issue_id: ids, activity_id: @activity_ids)
       .where('time_entries.spent_on <= ? AND time_entries.hours >= 0 AND time_entries.hours <= ?', @finish, Float::MAX)
-    scope = scope.where(user_id: @tester_ids.to_a) if @tester_ids.any?
+    scope = scope.where(user_id: tester_ids.to_a) if tester_ids.any?
     entries = Hash.new { |hash, id| hash[id] = {} }
     scope.group(:issue_id, :user_id, :spent_on).sum(:hours).each do |(issue_id, user_id, day), hours|
       next unless hours.to_f.finite?
@@ -176,6 +207,50 @@ class TicketJourneyQaReport
       (entries[issue_id][user_id] ||= []) << [day.to_date, hours.to_f, TEST_ACTIVITY]
     end
     entries
+  end
+
+  def scan_task_feedback(batch)
+    history = TicketJourneyPerformance.history_for(batch.map(&:id), @finish)
+    visible_ids = []
+    batch.each do |issue|
+      changes = self.class.changes(history.fetch(issue.id, []), @statuses)
+      status = self.class.status_at(issue, changes, @cutoff, @statuses)
+      recorded = changes.take_while { |change| change[:at] <= @cutoff }
+      next unless in_scope?(status, recorded)
+
+      duration = self.class.feedback_days(recorded, status, @cutoff)
+      if duration
+        @task_time[:days] += duration
+        @task_time[:measured] += 1
+      end
+      if @user.allowed_to?(:view_time_entries, issue.project)
+        visible_ids << issue.id
+        @task_time[:visible] += 1
+      else
+        @task_time[:unavailable] += 1
+      end
+    end
+    testing_entries(visible_ids, tester_ids: []).each_value do |by_user|
+      @task_time[:hours] += by_user.values.sum { |entries| entries.sum { |_, hours, _| hours } }
+    end
+  end
+
+  def assign_queue_at_cutoff
+    @queue.each_slice(TicketJourneyPerformance::BATCH_SIZE) do |rows|
+      issue_ids = rows.map { |row| row[:issue].id }
+      changes = JournalDetail.joins(:journal)
+        .where(property: 'attr', prop_key: 'assigned_to_id', journals: { journalized_type: 'Issue', journalized_id: issue_ids })
+        .where('journals.created_on > ?', @cutoff)
+        .order('journals.created_on', 'journals.id', 'journal_details.id')
+        .pluck('journals.journalized_id', 'journal_details.old_value')
+      previous = {}
+      changes.each { |issue_id, assignee| previous[issue_id] = assignee unless previous.key?(issue_id) }
+      rows.each do |row|
+        issue = row[:issue]
+        assignee_id = previous.fetch(issue.id, issue.assigned_to_id).to_i
+        row[:assignee_id] = assignee_id if assignee_id.positive?
+      end
+    end
   end
 
   def scan(batch)
@@ -309,7 +384,8 @@ class TicketJourneyQaReport
       links[to] << from if ids.include?(to)
     end
     candidates = links.filter_map { |id, related| [id, related.first] if related.uniq.one? }.to_h
-    sources = Issue.visible(@user).where(id: candidates.values).index_by(&:id)
+    sources = Issue.visible(@user).where(id: candidates.values)
+      .joins(:tracker).where(trackers: { name: TECHNICAL_TRACKERS }).index_by(&:id)
     dates = @issues.where(id: candidates.keys).pluck(:id, :created_on).to_h
     history = TicketJourneyPerformance.history_for(sources.keys, @finish)
     candidates.filter_map do |bug, source_id|

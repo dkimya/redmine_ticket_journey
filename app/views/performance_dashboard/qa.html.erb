@@ -12,10 +12,22 @@
   <p class="performance-context"><%= @period_start ? 'Tickets completed in the reporting period' : 'Open tickets at the end of the selected date' %> · <%= @qa_tester_ids.any? ? 'Visible projects where the selected testers hold a QA role' : 'Visible tickets in this project and its subprojects' %>.</p>
   <% if (report = @qa_report) %>
     <% eligible_bugs = report.bugs.reject { |row| TicketJourneyQaReport::REJECTED_BUGS.include?(row[:status]) } %>
-    <% comparison_testers = @qa_tester_ids.empty? ? @qa_testers : @qa_testers.select { |tester| @qa_tester_ids.include?(tester.id) } %>
+    <% comparison_testers = @qa_comparison_testers %>
+    <p class="performance-context">Technical QA covers Feature, Bug, and Change Request / Improvement.</p>
     <%= render 'qa_dashboard_summary', summary: @qa_summary %>
-    <%= render 'qa_tester_comparison', testers: comparison_testers if comparison_testers.size > 1 %>
+    <%= render 'qa_tester_comparison', testers: comparison_testers %>
     <%= render 'qa_dashboard_trends' if @qa_trends.present? %>
+    <% task_feedback = report.task_feedback %>
+    <section class="performance-section">
+      <h3>Task Feedback</h3>
+      <div class="autoscroll"><table class="list performance-qa-table">
+        <thead><tr><th scope="col">Average Time in Feedback (days)</th><th scope="col">Logged Testing and Feedback (h)</th></tr></thead>
+        <tbody><tr><td><%= performance_number(task_feedback[:duration]) %></td><td><%= performance_number(task_feedback[:hours]) %></td></tr></tbody>
+      </table></div>
+      <p>Task (Business Jobs) in the report’s projects. The average uses each task’s latest recorded Feedback visit<%= ', including visits still open on the report date' unless @period_start %>.
+        Logged hours include visible <%= TicketJourneyQaReport::TEST_ACTIVITY %> entries by any contributor through the report date.</p>
+      <% if task_feedback[:time_unavailable].positive? %><p>Time access is unavailable for <%= pluralize(task_feedback[:time_unavailable], 'task') %>.</p><% end %>
+    </section>
 
     <% if comparison_testers.any? %>
       <details class="performance-section performance-notes">
