@@ -583,6 +583,11 @@
   .performance-time-bar-row { grid-template-columns: minmax(100px, 1fr) minmax(80px, 2fr) 70px; gap: 6px; }
 }
 .performance-qa-table th{white-space:normal}
+.performance-page .performance-qa-comparison{border-collapse:collapse}
+.performance-page .performance-qa-comparison .performance-qa-group-start{border-inline-start:2px solid #9aabba}
+.performance-page .performance-qa-comparison tr > :last-child{border-inline-end:2px solid #9aabba}
+.performance-page .performance-qa-comparison thead th[scope="colgroup"]{border-block-start:2px solid #9aabba}
+.performance-page .performance-qa-comparison tbody .periodic-total-row > td{border-block-end:2px solid #9aabba}
 .performance-qa-workflow th:first-child{text-align:start}
 .performance-page .performance-qa-workflow > tbody > .performance-qa-workflow-group > *{background:#e9f0f7}
 .performance-page .performance-qa-workflow > tbody > :is(.performance-qa-workflow-group,.performance-qa-workflow-separate) > *{border-block-start:2px solid #aebfd0}

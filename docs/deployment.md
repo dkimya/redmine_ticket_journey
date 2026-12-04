@@ -59,7 +59,7 @@ intended users in the project hierarchy. With two testers who worked on the same
 ticket, compare the full team view, each individual selection, and both testers
 selected together. Verify that credits, penalties and booked time follow their
 respective actors and the ticket's CW is counted once in the selected totals.
-In both QA views, reconcile the linked tester, Other Assignees, and Unassigned
+In both QA views, reconcile the linked tester, Tested by Other Roles, and Unassigned
 queue counts with the team total. Verify a ticket reassigned after the cutoff
 appears under the earlier assignee. Confirm Task (Business Jobs) contributes
 only to Task Feedback time, including visible manager-logged testing entries.

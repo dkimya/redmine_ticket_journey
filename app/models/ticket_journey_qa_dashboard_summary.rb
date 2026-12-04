@@ -2,7 +2,7 @@
 # contribute once per ticket; the most recent verdict determines its outcome.
 class TicketJourneyQaDashboardSummary
   ROLES = TicketJourneyQaReport::GATE_ROLES.values.freeze
-  QUEUE_GROUPS = { 'other' => 'Other Assignees', 'unassigned' => 'Unassigned' }.freeze
+  QUEUE_GROUPS = { 'other' => 'Tested by Other Roles', 'unassigned' => 'Unassigned' }.freeze
   METRICS = {
     'tickets' => 'Scoped tickets', 'bugs' => 'Bugs', 'found' => 'Bugs found',
     'false_passes' => 'False Passes', 'escapes' => 'Test Escapes', 'score' => 'QA score contributors',

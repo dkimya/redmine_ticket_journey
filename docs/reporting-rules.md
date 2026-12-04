@@ -51,7 +51,7 @@ those projects. Tester comparisons use each recorded actor. A gate
 that none of the selected testers holds displays N/A for verdicts. Both QA
 queues cover Feedback and Final Check at the report cutoff, including carry-in.
 The queue groups each ticket once by its Redmine Assigned To value at cutoff.
-The assignee gets a named row when listed in Tester Comparison. Other Assignees
+The assignee gets a named row when listed in Tester Comparison. Tested by Other Roles
 covers all remaining assigned tickets, including assignments outside the
 filter. Unassigned covers blank assignments. Queued tickets are outside the
 Periodic completion metrics. The due-soon subset uses the current due date
