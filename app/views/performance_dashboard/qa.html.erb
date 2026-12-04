@@ -17,15 +17,26 @@
     <%= render 'qa_dashboard_summary', summary: @qa_summary %>
     <%= render 'qa_tester_comparison', testers: comparison_testers %>
     <%= render 'qa_dashboard_trends' if @qa_trends.present? %>
-    <% task_feedback = report.task_feedback %>
+    <% task_feedback = report.task_feedback
+       task_rows = report.task_feedback_by_assignee.merge(total: task_feedback)
+       task_labels = { testers: 'Listed Testers', other: 'Other Assignees', unassigned: 'Unassigned', total: 'Total' } %>
     <section class="performance-section">
       <h3>Task Feedback</h3>
       <div class="autoscroll"><table class="list performance-qa-table">
-        <thead><tr><th scope="col">Average Time in Feedback (days)</th><th scope="col">Logged Testing and Feedback (h)</th></tr></thead>
-        <tbody><tr><td><%= performance_number(task_feedback[:duration]) %></td><td><%= performance_number(task_feedback[:hours]) %></td></tr></tbody>
+        <thead><tr><th scope="col">Assigned To at Report Cutoff</th><th scope="col">Average Time in Feedback (days)</th><th scope="col">Logged Testing and Feedback (h)</th></tr></thead>
+        <tbody>
+          <% task_rows.each do |group, values| %>
+            <tr class="<%= 'periodic-total-row' if group == :total %>">
+              <th scope="row"><%= task_labels.fetch(group) %></th>
+              <td><%= performance_number(values[:duration]) %></td>
+              <td><%= performance_number(values[:hours]) %></td>
+            </tr>
+          <% end %>
+        </tbody>
       </table></div>
-      <p>Task (Business Jobs) in the report’s projects. The average uses each task’s latest recorded Feedback visit<%= ', including visits still open on the report date' unless @period_start %>.
-        Logged hours include visible <%= TicketJourneyQaReport::TEST_ACTIVITY %> entries by any contributor through the report date.</p>
+      <p>Task (Business Jobs) in the report’s projects. Each group uses the task’s assignee at the report cutoff.
+        The average uses each task’s latest recorded Feedback visit<%= ', including visits still open on the report date' unless @period_start %>. The Total averages all measured tasks.
+        Logged hours sum visible <%= TicketJourneyQaReport::TEST_ACTIVITY %> entries by any contributor on those tasks through the cutoff.</p>
       <% if task_feedback[:time_unavailable].positive? %><p>Time access is unavailable for <%= pluralize(task_feedback[:time_unavailable], 'task') %>.</p><% end %>
     </section>
 

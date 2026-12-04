@@ -1,5 +1,6 @@
 class TicketJourneyQaReport
   TASK_TRACKER = 'Task (Business Jobs)'.freeze
+  EMPTY_TASK_TIME = { days: 0.0, measured: 0, hours: 0.0, visible: 0, unavailable: 0 }.freeze
   TECHNICAL_TRACKERS = ['Bug', 'Change Request / Improvement', 'Feature'].freeze
   GATES = ['Feedback', 'Final Check'].freeze
   GATE_ROLES = { 'Feedback' => 'QA', 'Final Check' => 'QA-L2' }.freeze
@@ -88,10 +89,12 @@ class TicketJourneyQaReport
   attr_reader :queue, :bugs, :returns, :return_reasons, :passes, :tested,
               :time, :time_unavailable, :activity_configured, :detected_field, :dashboard_rows
 
-  def initialize(project_ids:, user:, finish:, start: nil, tester_ids: [], tester_roles: nil, include_tasks: false)
+  def initialize(project_ids:, user:, finish:, start: nil, tester_ids: [], tester_roles: nil, include_tasks: false,
+                 listed_tester_ids: tester_ids)
     @user, @start, @finish = user, start, finish
     @tester_ids = tester_ids.to_set
     @tester_roles = tester_roles
+    @listed_tester_ids = listed_tester_ids.to_set
     @cutoff = finish.in_time_zone.end_of_day
     @statuses = IssueStatus.all.index_by { |status| status.id.to_s }
     fields = IssueCustomField.where(name: DETECTED_BY).limit(2).to_a
@@ -106,7 +109,7 @@ class TicketJourneyQaReport
     @time = { work: 0.0, rework: 0.0 }
     @tester_time = Hash.new { |hash, id| hash[id] = { work: 0.0, rework: 0.0 } }
     @time_unavailable = 0
-    @task_time = { days: 0.0, measured: 0, hours: 0.0, visible: 0, unavailable: 0 }
+    @task_time_by_assignee = Hash.new { |groups, key| groups[key] = EMPTY_TASK_TIME.dup }
     @activity_ids = TimeEntryActivity.where(name: TEST_ACTIVITY).pluck(:id, :name).filter_map do |id, name|
       id if name == TEST_ACTIVITY
     end
@@ -128,9 +131,18 @@ class TicketJourneyQaReport
   end
 
   def task_feedback
-    { duration: (@task_time[:days] / @task_time[:measured] if @task_time[:measured].positive?),
-      hours: (@task_time[:hours] if activity_configured && (@task_time[:visible].positive? || @task_time[:unavailable].zero?)),
-      time_unavailable: @task_time[:unavailable] }
+    totals = @task_time_by_assignee.values.each_with_object(EMPTY_TASK_TIME.dup) do |group, sum|
+      sum.merge!(group) { |_key, total, value| total + value }
+    end
+    task_feedback_stats(totals)
+  end
+
+  def task_feedback_by_assignee
+    %i[testers other unassigned].each_with_object({}) do |group, summary|
+      next if group == :unassigned && !@task_time_by_assignee.key?(group)
+
+      summary[group] = task_feedback_stats(@task_time_by_assignee.fetch(group, EMPTY_TASK_TIME))
+    end
   end
 
   def self.feedback_days(changes, status, cutoff)
@@ -211,45 +223,66 @@ class TicketJourneyQaReport
 
   def scan_task_feedback(batch)
     history = TicketJourneyPerformance.history_for(batch.map(&:id), @finish)
-    visible_ids = []
-    batch.each do |issue|
+    tasks = batch.filter_map do |issue|
       changes = self.class.changes(history.fetch(issue.id, []), @statuses)
       status = self.class.status_at(issue, changes, @cutoff, @statuses)
       recorded = changes.take_while { |change| change[:at] <= @cutoff }
       next unless in_scope?(status, recorded)
 
-      duration = self.class.feedback_days(recorded, status, @cutoff)
+      [issue, self.class.feedback_days(recorded, status, @cutoff)]
+    end
+    assignees = assignee_ids_at_cutoff(tasks.map(&:first))
+    visible_tasks = {}
+    tasks.each do |issue, duration|
+      assignee_id = assignees.fetch(issue.id)
+      group = if assignee_id.nil?
+        :unassigned
+      else
+        @listed_tester_ids.include?(assignee_id) ? :testers : :other
+      end
+      totals = @task_time_by_assignee[group]
       if duration
-        @task_time[:days] += duration
-        @task_time[:measured] += 1
+        totals[:days] += duration
+        totals[:measured] += 1
       end
       if @user.allowed_to?(:view_time_entries, issue.project)
-        visible_ids << issue.id
-        @task_time[:visible] += 1
+        visible_tasks[issue.id] = totals
+        totals[:visible] += 1
       else
-        @task_time[:unavailable] += 1
+        totals[:unavailable] += 1
       end
     end
-    testing_entries(visible_ids, tester_ids: []).each_value do |by_user|
-      @task_time[:hours] += by_user.values.sum { |entries| entries.sum { |_, hours, _| hours } }
+    testing_entries(visible_tasks.keys, tester_ids: []).each do |issue_id, by_user|
+      visible_tasks.fetch(issue_id)[:hours] += by_user.values.sum { |entries| entries.sum { |_, hours, _| hours } }
     end
+  end
+
+  def task_feedback_stats(totals)
+    { duration: (totals[:days] / totals[:measured] if totals[:measured].positive?),
+      hours: (totals[:hours] if activity_configured && (totals[:visible].positive? || totals[:unavailable].zero?)),
+      time_unavailable: totals[:unavailable] }
   end
 
   def assign_queue_at_cutoff
     @queue.each_slice(TicketJourneyPerformance::BATCH_SIZE) do |rows|
-      issue_ids = rows.map { |row| row[:issue].id }
-      changes = JournalDetail.joins(:journal)
-        .where(property: 'attr', prop_key: 'assigned_to_id', journals: { journalized_type: 'Issue', journalized_id: issue_ids })
-        .where('journals.created_on > ?', @cutoff)
-        .order('journals.created_on', 'journals.id', 'journal_details.id')
-        .pluck('journals.journalized_id', 'journal_details.old_value')
-      previous = {}
-      changes.each { |issue_id, assignee| previous[issue_id] = assignee unless previous.key?(issue_id) }
-      rows.each do |row|
-        issue = row[:issue]
-        assignee_id = previous.fetch(issue.id, issue.assigned_to_id).to_i
-        row[:assignee_id] = assignee_id if assignee_id.positive?
-      end
+      assignees = assignee_ids_at_cutoff(rows.map { |row| row[:issue] })
+      rows.each { |row| row[:assignee_id] = assignees.fetch(row[:issue].id) }
+    end
+  end
+
+  def assignee_ids_at_cutoff(issues)
+    return {} if issues.empty?
+
+    changes = JournalDetail.joins(:journal)
+      .where(property: 'attr', prop_key: 'assigned_to_id', journals: { journalized_type: 'Issue', journalized_id: issues.map(&:id) })
+      .where('journals.created_on > ?', @cutoff)
+      .order('journals.created_on', 'journals.id', 'journal_details.id')
+      .pluck('journals.journalized_id', 'journal_details.old_value')
+    previous = {}
+    changes.each { |issue_id, assignee| previous[issue_id] = assignee unless previous.key?(issue_id) }
+    issues.to_h do |issue|
+      id = previous.fetch(issue.id, issue.assigned_to_id).to_i
+      [issue.id, (id if id.positive?)]
     end
   end
 

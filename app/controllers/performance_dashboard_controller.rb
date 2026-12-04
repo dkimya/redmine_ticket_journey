@@ -433,7 +433,7 @@ class PerformanceDashboardController < ApplicationController
       end
       @qa_report = TicketJourneyQaReport.new(project_ids: project_ids, user: User.current,
         finish: cutoff, start: @period_start, tester_ids: @qa_tester_ids, tester_roles: @qa_roles_by_tester,
-        include_tasks: params[:qa_detail].blank?).calculate
+        include_tasks: params[:qa_detail].blank?, listed_tester_ids: @qa_comparison_testers.map(&:id)).calculate
       @qa_summary_source = TicketJourneyQaDashboardSummary.new(@qa_report, roles: @qa_available_roles)
       return render_qa_detail if params[:qa_detail].present?
 

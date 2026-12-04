@@ -73,8 +73,10 @@ scope. It uses open tasks in Live and tasks completed in the period in
 Periodic. Average calendar duration uses each task's latest recorded Feedback
 visit, through the cutoff if still waiting. Logged hours use visible direct
 Test / QA / Feedback entries through the cutoff across all contributors in
-those projects, including managers. Tasks do not contribute to technical QA
-workflow, scoring, queue, or trends.
+those projects, including managers. Tasks are grouped by Assigned To at the
+cutoff into Listed Testers, Other Assignees, and Unassigned. Total hours sum
+the groups and total duration averages all measured tasks. Tasks do not
+contribute to technical QA workflow, scoring, queue, or trends.
 
 ## Time Work / Rework
 

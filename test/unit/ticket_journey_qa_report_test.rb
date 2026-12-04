@@ -150,6 +150,20 @@ class TicketJourneyQaReportTest < ActiveSupport::TestCase
     assert_nil TicketJourneyQaReport.feedback_days([events.last], 'Done', day + 6.days)
   end
 
+  test 'Task Feedback total pools measured tasks and sums hours across assignee groups' do
+    report = TicketJourneyQaReport.allocate
+    report.instance_variable_set(:@activity_configured, true)
+    report.instance_variable_set(:@task_time_by_assignee, {
+      testers: { days: 12.0, measured: 3, hours: 8.0, visible: 3, unavailable: 0 },
+      other: { days: 12.0, measured: 1, hours: 5.0, visible: 1, unavailable: 0 },
+      unassigned: { days: 0.0, measured: 0, hours: 1.0, visible: 1, unavailable: 0 }
+    })
+
+    assert_equal [4.0, 12.0, nil], report.task_feedback_by_assignee.values.map { |group| group[:duration] }
+    assert_equal [8.0, 5.0, 1.0], report.task_feedback_by_assignee.values.map { |group| group[:hours] }
+    assert_equal({ duration: 6.0, hours: 14.0, time_unavailable: 0 }, report.task_feedback)
+  end
+
   private
 
   def change(id, from, to, actor: nil, reason: nil)
