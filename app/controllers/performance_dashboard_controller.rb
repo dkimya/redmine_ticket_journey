@@ -2,6 +2,7 @@ class PerformanceDashboardController < ApplicationController
   before_action :find_project
   before_action :authorize
   menu_item :performance_dashboard
+  helper :queries
 
   def index
     @ad_hoc = params[:ad_hoc] == '1'
