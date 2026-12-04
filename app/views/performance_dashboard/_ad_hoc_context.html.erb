@@ -1,0 +1,3 @@
+<% URI.decode_www_form(@ad_hoc_params.to_query).each do |name, value| %>
+  <%= hidden_field_tag name, value, id: nil %>
+<% end %>

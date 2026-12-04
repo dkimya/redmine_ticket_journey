@@ -2,50 +2,47 @@
 <% content_for :header_tags do %><%= stylesheet_link_tag 'performance', plugin: 'redmine_ticket_journey' %><%= javascript_include_tag 'performance_navigation', plugin: 'redmine_ticket_journey', defer: true %><% end %>
 <div class="performance-page periodic-page">
   <%= render 'header', page_title: @detail_title, show_filters: false %>
-  <p><%= link_to '← Back to Periodic Tickets', performance_dashboard_path(@project, **periodic_ticket_params), data: { performance_back: true } %></p>
+  <p><%= link_to (@ad_hoc ? '← Back to Ad-Hoc Report' : '← Back to Periodic Tickets'), performance_dashboard_path(@project, **periodic_ticket_params), data: { performance_back: true } %></p>
   <p><strong><%= @owner_label %></strong> · <%= @detail_count %> tickets · Total usable CW: <%= performance_number(@detail_weight) %><% if @trend_date %> · Cumulative through <%= @trend_date == @period_start - 1 ? 'opening debt' : format_date(@trend_date) %><% end %></p>
   <p class="periodic-provisional">Part 1 rules have been confirmed. RED status is shown alongside current status; delivery also requires still Done now. Latest To-Do uses the current owner tenure. Extraordinary reasons use recorded history including changes after RED. These sets recalculate with current visibility and fields.</p>
+  <% columns = periodic_ticket_detail_columns %>
+  <% if @ad_hoc %><details class="performance-list-options"><summary>Options → Columns and grouping</summary><% end %>
   <%= form_tag performance_dashboard_path(@project), method: :get, class: 'periodic-detail-options' do %>
-    <% performance_detail_params.except(:group_by).each do |key, value| %><% Array(value).each do |item| %><%= hidden_field_tag(key == :owner_ids ? 'owner_ids[]' : key, item, id: nil) %><% end %><% end %>
-    <%= label_tag :group_by, 'Group by' %><%= select_tag :group_by, options_for_select([['None', ''], ['Project', 'project'], ['Tracker', 'tracker'], ['Current Owner', 'owner'], ['Status at RED', 'status']], @group_by) %><%= submit_tag 'Apply grouping', name: nil %>
+    <%= render 'ad_hoc_context' if @ad_hoc %>
+    <% performance_detail_params.except(:group_by, :detail_options, :detail_columns, *(@ad_hoc_params || {}).keys).each do |key, value| %><% Array(value).each do |item| %><%= hidden_field_tag(key == :owner_ids ? 'owner_ids[]' : key, item, id: nil) %><% end %><% end %>
+    <% if @ad_hoc %>
+      <%= hidden_field_tag :detail_options, '1' %>
+      <fieldset><legend>Columns</legend>
+        <span>Ticket (always shown)</span>
+        <% PerformanceDashboardHelper::PERIODIC_TICKET_COLUMNS.except('id').each do |key, label| %>
+          <label><%= check_box_tag 'detail_columns[]', key, columns.key?(key), id: "detail-column-#{key}" %> <%= label %></label>
+        <% end %>
+      </fieldset>
+    <% end %>
+    <%= label_tag :group_by, 'Group by' %><%= select_tag :group_by, options_for_select([['None', ''], ['Project', 'project'], ['Tracker', 'tracker'], ['Current Owner', 'owner'], ['Status at RED', 'status']], @group_by) %><%= submit_tag (@ad_hoc ? 'Apply Options' : 'Apply grouping'), name: nil %>
     <%= render 'ticket_journey/report_refresh_status' %>
   <% end %>
+  <% if @ad_hoc %></details><% end %>
   <% if @matching_issue_ids.any? %><p><%= link_to 'Open matching tickets in Issues (current values)', performance_current_issues_path %></p><% end %>
   <% if @detail_rows.empty? %><p class="nodata">No tickets match this metric.</p><% else %>
     <div class="autoscroll"><table class="list issues periodic-details"><thead><tr>
-      <th class="periodic-detail-id"><%= performance_sort_heading('Ticket', 'id') %></th>
-      <th>Project</th>
-      <th><%= performance_sort_heading('Subject', 'subject') %></th>
-      <th>Tracker</th>
-      <th>Priority</th>
-      <th>Current Owner</th>
-      <th><%= performance_sort_heading('Status at RED', 'status') %> / Now</th>
-      <th><%= performance_sort_heading('Current Due Date', 'due') %></th>
-      <th><%= performance_sort_heading('CW (Points)', 'weight') %></th>
-      <th>Work Ready Date <%= performance_tip('Latest journaled assignment to the current Ticket Owner on or before the report end date. Shows Not recorded when no matching assignment is available in the history. Latest To-Do is shown separately.') %></th>
-      <th>Latest To-Do for Current Owner</th>
-      <th>Category</th>
-      <th><%= performance_sort_heading('Last Completion by RED', 'completion') %></th>
-      <th>Extraordinary Reasons</th>
+      <% columns.each do |key, label| %>
+        <th<% if key == 'id' %> class="periodic-detail-id"<% end %>>
+          <%= %w[id subject status due weight completion].include?(key) ? performance_sort_heading(label, key) : label %>
+          <% if key == 'status' %> / Now<% end %>
+          <% if key == 'assigned_on' %><%= performance_tip('Latest journaled assignment to the current Ticket Owner on or before the report end date. Shows Not recorded when no matching assignment is available in the history. Latest To-Do is shown separately.') %><% end %>
+        </th>
+      <% end %>
     </tr></thead><tbody>
       <% @detail_rows.group_by { |row| TicketJourneyPerformance.detail_group_key(row, @group_by) }.each do |group_key, group| %>
-        <% if @group_by %><tr class="group"><th colspan="14"><%= group.first[TicketJourneyPerformance::DETAIL_GROUPS.fetch(@group_by)].presence || 'Unknown' %> · <%= @group_totals[group_key][:count] %> tickets · <%= performance_number(@group_totals[group_key][:weight]) %> CW (all pages)</th></tr><% end %>
+        <% if @group_by %><tr class="group"><th colspan="<%= columns.size %>"><%= group.first[TicketJourneyPerformance::DETAIL_GROUPS.fetch(@group_by)].presence || 'Unknown' %> · <%= @group_totals[group_key][:count] %> tickets · <%= performance_number(@group_totals[group_key][:weight]) %> CW (all pages)</th></tr><% end %>
         <% group.each do |row| %><% issue = @detail_issues.fetch(row[:id]) %>
           <tr class="performance-ticket-row">
-            <td class="periodic-detail-id"><%= link_to "##{issue.id}", issue_path(issue) %></td>
-            <td><%= issue.project.name %></td>
-            <td class="subject"><%= issue.subject %></td>
-            <td><%= issue.tracker.name %></td>
-            <td><%= issue.priority&.name.presence || 'Unknown' %></td>
-            <td><%= row[:owner_name] %></td>
-            <td>@RED: <%= row[:status_name].presence || 'Unknown' %><br>Now: <%= TicketJourneyPeriodicTickets.current_status(row).presence || 'Unknown' %></td>
-            <td class="periodic-detail-date"><%= row[:due] ? format_date(row[:due]) : 'Not set' %></td>
-            <td><%= row[:missing_weight] ? 'Unavailable' : performance_number(row[:weight]) %></td>
-            <td class="periodic-detail-date"><%= row[:assigned_on] ? format_date(row[:assigned_on]) : 'Not recorded' %></td>
-            <td class="periodic-detail-date"><%= row[:todo_on] ? format_date(row[:todo_on]) : 'Not recorded' %></td>
-            <td><%= row[:category] ? TicketJourneyPeriodicTickets::LABELS.fetch(row[:category]) : 'Outside expectation' %></td>
-            <td class="periodic-detail-date"><%= row[:delivered_at] ? format_date(row[:delivered_at]) : 'Not recorded' %></td>
-            <td><%= Array(row[:extraordinary_reasons]).join('; ').presence || 'None recorded' %></td>
+            <% columns.each_key do |key| %>
+              <% cell_class = { 'id' => 'periodic-detail-id', 'subject' => 'subject', 'due' => 'periodic-detail-date',
+                                'assigned_on' => 'periodic-detail-date', 'todo_on' => 'periodic-detail-date' }[key] %>
+              <%= content_tag :td, periodic_ticket_detail_cell(key, row, issue), class: cell_class %>
+            <% end %>
           </tr>
         <% end %>
       <% end %>

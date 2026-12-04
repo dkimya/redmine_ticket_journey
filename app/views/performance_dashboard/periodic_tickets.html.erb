@@ -74,7 +74,7 @@
       <% end %>
       <p>Other Done assessment: <span class="performance-good"><%= periodic_summary_link(report, 'extra_other', :count) %> Extra Work tickets</span> · <%= periodic_summary_link(report, 'unplanned_other', :count) %> Unplanned Work tickets. Assessed per owner; raw Other Done deviation stays P−A.</p>
       <details><summary>Show newly introduced scheduled workload</summary><p><%= periodic_ticket_link("Latest To-Do during period: #{summaries['newly_assigned'][:count]}", 'newly_assigned') %> · <%= periodic_ticket_link("Latest To-Do before period: #{summaries['earlier_assigned'][:count]}", 'earlier_assigned') %>. Includes scheduled hotfixes where applicable; these review subsets do not add to Expected Total.</p></details>
-      <p><%= link_to 'Review Other Work hours, including unfinished tickets → Periodic Time', performance_dashboard_path(@project, **periodic_ticket_params({ tab: 'time', metric: 'other_hours' })) %></p>
+      <% unless @ad_hoc %><p><%= link_to 'Review Other Work hours, including unfinished tickets → Periodic Time', performance_dashboard_path(@project, **periodic_ticket_params({ tab: 'time', metric: 'other_hours' })) %></p><% end %>
     </section>
 
     <div class="periodic-grid">

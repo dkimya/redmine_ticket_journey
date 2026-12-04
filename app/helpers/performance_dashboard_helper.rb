@@ -1,4 +1,35 @@
 module PerformanceDashboardHelper
+  PERIODIC_TICKET_COLUMNS = {
+    'id' => 'Ticket', 'project' => 'Project', 'subject' => 'Subject', 'tracker' => 'Tracker',
+    'priority' => 'Priority', 'owner' => 'Current Owner', 'status' => 'Status at RED',
+    'due' => 'Current Due Date', 'weight' => 'CW (Points)', 'assigned_on' => 'Work Ready Date',
+    'todo_on' => 'Latest To-Do for Current Owner', 'category' => 'Category',
+    'completion' => 'Last Completion by RED', 'extraordinary' => 'Extraordinary Reasons'
+  }.freeze
+
+  def periodic_ticket_detail_columns
+    return PERIODIC_TICKET_COLUMNS unless @ad_hoc && params[:detail_options] == '1'
+
+    selected = Array(params[:detail_columns])
+    PERIODIC_TICKET_COLUMNS.select { |key, _label| key == 'id' || selected.include?(key) }
+  end
+
+  def periodic_ticket_detail_cell(key, row, issue)
+    case key
+    when 'project' then issue.project.name
+    when 'priority' then issue.priority&.name.presence || 'Unknown'
+    when 'status'
+      safe_join(["@RED: #{row[:status_name].presence || 'Unknown'}",
+                 "Now: #{TicketJourneyPeriodicTickets.current_status(row).presence || 'Unknown'}"], tag.br)
+    when 'assigned_on', 'todo_on'
+      day = row[key.to_sym]
+      day ? format_date(day) : 'Not recorded'
+    when 'category' then row[:category] ? TicketJourneyPeriodicTickets::LABELS.fetch(row[:category]) : 'Outside expectation'
+    when 'extraordinary' then Array(row[:extraordinary_reasons]).join('; ').presence || 'None recorded'
+    else performance_detail_cell(key, row, issue)
+    end
+  end
+
   def periodic_time_mix_params(scope, filters = {})
     periodic_time_params({ metric: 'time_mix', mix_scope: scope }.merge(filters))
   end
@@ -133,7 +164,7 @@ module PerformanceDashboardHelper
   end
 
   def periodic_ticket_params(overrides = {}, ids: @selected_owner_ids)
-    performance_owner_params(ids).merge(dashboard_type: 'periodic', rsd: @period_start.iso8601,
+    performance_report_owner_params(ids).merge(dashboard_type: 'periodic', rsd: @period_start.iso8601,
       red: @period_end.iso8601, as_of: @date.iso8601).merge(overrides)
   end
 
@@ -366,14 +397,18 @@ module PerformanceDashboardHelper
     ids.size == 1 ? { owner_id: ids.first } : { owner_ids: ids }
   end
 
+  def performance_report_owner_params(ids = @selected_owner_ids)
+    performance_owner_params(ids).merge(@ad_hoc_params || {})
+  end
+
   def performance_comparison_link(value, metric, ids)
-    performance_drilldown_link value, performance_dashboard_path(@project, **performance_owner_params(ids), as_of: @date.iso8601, metric: metric)
+    performance_drilldown_link value, performance_dashboard_path(@project, **performance_report_owner_params(ids), as_of: @date.iso8601, metric: metric)
   end
 
   def performance_comparison_heading(label, key)
     direction = @comparison_sort == key && @comparison_direction == 'asc' ? 'desc' : 'asc'
     marker = @comparison_sort == key ? (@comparison_direction == 'asc' ? ' ▲' : ' ▼') : ''
-    link_to "#{label}#{marker}", performance_dashboard_path(@project, **performance_owner_params,
+    link_to "#{label}#{marker}", performance_dashboard_path(@project, **performance_report_owner_params,
       as_of: @date.iso8601, comparison_sort: key, comparison_direction: direction)
   end
   def performance_sort_heading(label, key)
@@ -386,10 +421,14 @@ module PerformanceDashboardHelper
 
   def performance_detail_params(overrides = {})
     if @periodic_tickets
-      return periodic_ticket_params({ metric: @metric, trend_date: @trend_date&.iso8601,
-        sort: @sort, direction: @direction, group_by: @group_by }).merge(overrides)
+      context = { metric: @metric, trend_date: @trend_date&.iso8601,
+        sort: @sort, direction: @direction, group_by: @group_by }
+      if @ad_hoc && params[:detail_options] == '1'
+        context.merge!(detail_options: '1', detail_columns: periodic_ticket_detail_columns.keys)
+      end
+      return periodic_ticket_params(context).merge(overrides)
     end
-    performance_owner_params.merge(as_of: @date.iso8601, metric: @metric, sort: @sort,
+    performance_report_owner_params.merge(as_of: @date.iso8601, metric: @metric, sort: @sort,
       direction: @direction, group_by: @group_by, detail_options: '1',
       detail_columns: @detail_columns).merge(overrides)
   end
@@ -434,7 +473,7 @@ module PerformanceDashboardHelper
       c: ['id', 'project', 'subject', 'status', "cf_57", 'due_date', "cf_70"], group_by: '')
   end
   def performance_detail_link(label, metric)
-    performance_drilldown_link label, performance_dashboard_path(@project, **performance_owner_params, as_of: @date.iso8601, metric: metric),
+    performance_drilldown_link label, performance_dashboard_path(@project, **performance_report_owner_params, as_of: @date.iso8601, metric: metric),
             title: "View tickets: #{TicketJourneyPerformance::DETAIL_LABELS.fetch(metric)}", class: 'performance-detail-link'
   end
   def performance_number(value)

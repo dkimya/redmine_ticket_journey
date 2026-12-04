@@ -1,5 +1,16 @@
 # Reporting rules
 
+## Ad-Hoc Tickets
+
+The Ad-Hoc Report tab opens in Periodic mode and can switch to a Live Snapshot.
+The reporting dates and Ticket Owner selection keep the corresponding Tickets
+report's rules. Additional Redmine IssueQuery filters intersect that visible
+ticket scope using native filter semantics. Status defaults to Any and an
+unfiltered Ad-Hoc report uses the regular report's project hierarchy and
+ticket populations. The same current-value filters apply across all report
+dates, trends, and drill-downs. Detail column and grouping options affect only
+the displayed list. The initial release covers Tickets in both modes.
+
 ## QA pilot
 
 Live uses visible open tickets at the selected date, with Feedback and Final Check

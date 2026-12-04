@@ -4,10 +4,12 @@ class PerformanceDashboardController < ApplicationController
   menu_item :performance_dashboard
 
   def index
-    @dashboard_type = params[:dashboard_type].presence || 'live'
+    @ad_hoc = params[:ad_hoc] == '1'
+    @dashboard_type = params[:dashboard_type].presence || (@ad_hoc ? 'periodic' : 'live')
     return render_404 unless %w[live periodic].include?(@dashboard_type)
     @performance_tab = params[:tab].presence || 'tickets'
     return render_404 unless %w[tickets returns time qa].include?(@performance_tab)
+    return render_404 if @ad_hoc && @performance_tab != 'tickets'
     return render_qa if @performance_tab == 'qa'
     @metric = params[:metric].presence
     @periodic_tickets = @dashboard_type == 'periodic' && @performance_tab == 'tickets'
@@ -36,6 +38,8 @@ class PerformanceDashboardController < ApplicationController
     end
     requested_owners = Array(params[:owner_ids].presence || params[:owner_id]).map(&:to_s).reject(&:blank?).uniq
     requested_set = requested_owners.to_set
+    prepare_ad_hoc_query if @ad_hoc
+    return render_error(message: 'Review the Ad-Hoc filters and apply again.', status: 422) if @ad_hoc_invalid && @metric
     if @dashboard_type == 'periodic'
       return render_404 unless requested_owners.all? { |id| id.match?(/\A[1-9]\d*\z/) }
 
@@ -54,10 +58,10 @@ class PerformanceDashboardController < ApplicationController
     # Opening the menu must not scan issues or reconstruct journal history.
     # Project members seed the selector; calculated reports also discover former
     # owners from visible ticket history, retaining historical report links.
-    if requested_owners.empty? && !@metric
+    if (requested_owners.empty? && !@metric) || @ad_hoc_invalid
       @owners = alphabetical_owners(User.active.where(id: Member.where(project_id: performance_project_ids).select(:user_id)))
       @owner = @owners.find { |user| user.id == User.current.id }
-      @selected_owner_ids = [@owner&.id].compact.map(&:to_s)
+      @selected_owner_ids = requested_owners.presence || [@owner&.id].compact.map(&:to_s)
       @initial_load = true
       return render(:returns) if @return_mode
       return render(:time) if @time_mode
@@ -75,6 +79,7 @@ class PerformanceDashboardController < ApplicationController
     # Current Ticket Owner governs attribution; history is retained for audit.
     candidates = candidate_issues(issues, requested_owners)
     owner_ids = discover_owner_ids(@metric ? candidates : issues)
+    candidates = apply_ad_hoc_query(candidates)
     issues = TicketJourneyPerformance.metric_scope(candidates, @metric, @date)
     # Respect field visibility as well as issue visibility. Hidden owner data must
     # not become available through dashboard filtering or aggregates.
@@ -372,6 +377,37 @@ class PerformanceDashboardController < ApplicationController
 
   private
 
+  def prepare_ad_hoc_query
+    @query = IssueQuery.new(name: '_', project: @project)
+    filters = params.permit(f: [], op: {}, v: {}).to_h
+    fields = Array(filters[:f]).reject(&:blank?)
+    operators = filters[:op] || {}
+    values = filters[:v] || {}
+    @query.filters = {}
+    @ad_hoc_invalid = fields.any? do |field|
+      operator = operators[field]
+      filter_values = values[field]
+      !Query.operators_by_filter_type.fetch(@query.type_for(field), []).include?(operator) ||
+        (filter_values && (!filter_values.is_a?(Array) || !filter_values.all?(String)))
+    end
+    # Invalid or unavailable filters must never widen the report.
+    @query.build_from_params(f: fields, op: operators, v: values) unless @ad_hoc_invalid
+    @query.add_filter('status_id', '*') if fields.empty?
+    @ad_hoc_invalid ||= !@query.valid?
+    @ad_hoc_params = { ad_hoc: '1', dashboard_type: @dashboard_type, **@query.as_params.slice(:f, :op, :v) }
+    @ad_hoc_params.merge!(params.permit(:rsd, :red).to_h.symbolize_keys) if @dashboard_type == 'live'
+  end
+
+  def apply_ad_hoc_query(scope)
+    return scope unless @ad_hoc
+    return scope.none if @ad_hoc_invalid
+    return scope if @query.filters.all? { |field, filter| %w[status_id subproject_id].include?(field) && filter[:operator] == '*' }
+
+    query = @query.dup
+    query.add_filter('subproject_id', '*') unless query.has_filter?('subproject_id')
+    scope.where(id: query.base_scope.reselect('issues.id'))
+  end
+
   def render_qa
     cutoff = qa_filters
     return render_404 unless cutoff
@@ -543,7 +579,7 @@ class PerformanceDashboardController < ApplicationController
 
   def render_periodic_tickets(requested_owners)
     page = @periodic_time ? :periodic_time : (@periodic_returns ? :periodic_returns : :periodic_tickets)
-    return render(page) if requested_owners.empty? && !@metric
+    return render(page) if (requested_owners.empty? && !@metric) || @ad_hoc_invalid
     return render_404 if requested_owners.empty?
 
     if @periodic_time
@@ -585,6 +621,8 @@ class PerformanceDashboardController < ApplicationController
       .where('issues.created_on <= ?', @period_end.in_time_zone.end_of_day)
       .select(Issue.column_names.reject { |name| name == 'description' }.map { |name| "issues.#{name}" })
       .preload(:project, :tracker, :priority)
+    unfiltered_scope = scope
+    scope = apply_ad_hoc_query(scope)
     rows = []
     discovered = Set.new
     started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
@@ -693,6 +731,10 @@ class PerformanceDashboardController < ApplicationController
     end
     Rails.logger.info("Periodic #{@performance_tab.titleize} scan: #{(Process.clock_gettime(Process::CLOCK_MONOTONIC) - started).round(3)}s")
     member_ids = @owners.map { |owner| owner.id.to_s }
+    if @ad_hoc
+      missing = requested_owners - member_ids - discovered.to_a
+      discovered.merge(discover_owner_ids(candidate_issues(unfiltered_scope, missing))) if missing.any?
+    end
     return render_404 unless requested_owners.all? { |id| discovered.include?(id) || member_ids.include?(id) }
 
     @owners = alphabetical_owners(User.active.where(id: (member_ids + discovered.to_a).uniq))

@@ -103,6 +103,32 @@ class PeriodicTicketsTest < ActionController::TestCase
     assert_equal 0, @controller.instance_variable_get(:@periodic_report)[:summaries]['expected'][:count]
   end
 
+  test 'Ad-Hoc Periodic Tickets matches regular totals and carries native filters into details' do
+    issue = prepare_scan
+    report = context.merge(owner_id: '1')
+    get :index, params: report
+    assert_response :success
+    regular = @controller.instance_variable_get(:@periodic_report)[:summaries]
+    assert_select '#filters-table', count: 0
+
+    ad_hoc = report.merge(ad_hoc: '1')
+    get :index, params: ad_hoc
+    assert_response :success
+    assert_equal regular, @controller.instance_variable_get(:@periodic_report)[:summaries]
+    assert_select '#query_form #filters-table'
+
+    filtered = ad_hoc.merge(f: ['subject'], op: { subject: '~' }, v: { subject: [issue.subject] })
+    get :index, params: filtered.merge(metric: 'completed', detail_options: '1', detail_columns: ['subject'])
+    assert_response :success
+    assert_equal [issue.id], @controller.instance_variable_get(:@matching_issue_ids)
+    assert_select '.periodic-details thead th', count: 2
+    assert_select 'form input[name="v[subject][]"][value=?]', issue.subject
+
+    get :index, params: filtered.merge(v: { subject: ['zz-ad-hoc-no-such-subject'] })
+    assert_response :success
+    assert_equal 0, @controller.instance_variable_get(:@periodic_report)[:summaries]['completed'][:count]
+  end
+
   test 'unknown metrics invalid owner IDs and invalid trend buckets are rejected before scans' do
     Issue.expects(:visible).never
     [context.merge(metric: 'owner_changes'), context.merge(owner_id: 'invalid'),

@@ -30,6 +30,33 @@ class PerformanceDashboardTest < ActionController::TestCase
     assert_response 422
   end
 
+  test 'Ad-Hoc Live Tickets keeps query filters on the snapshot and its drill-down' do
+    issue = Issue.find(1)
+    issue.tracker.update!(name: 'Bug')
+    Issue.stubs(:visible).returns(Issue.where(id: issue.id))
+    Issue.any_instance.stubs(:visible_custom_field_values).returns([stub(custom_field: stub(id: 57), value: '1')])
+    date = Date.current
+    TicketJourneyPerformance.stubs(:snapshot).returns(
+      { id: issue.id, owner_id: '1', status_name: 'In Progress', open: true, done: false,
+        due: date + 1, weight: 2.0, missing_weight: false, delivered_at: nil, started: true })
+    report = { project_id: @project.identifier, owner_id: '1', as_of: date.iso8601 }
+    get :index, params: report.merge(metric: 'open')
+    assert_response :success
+    regular = @controller.instance_variable_get(:@matching_issue_ids)
+    assert_equal [issue.id], regular
+
+    ad_hoc = report.merge(ad_hoc: '1', dashboard_type: 'live')
+    get :index, params: ad_hoc.merge(metric: 'open')
+    assert_response :success
+    assert_equal regular, @controller.instance_variable_get(:@matching_issue_ids)
+
+    filtered = ad_hoc.merge(f: ['subject'], op: { subject: '~' }, v: { subject: ['zz-ad-hoc-no-such-subject'] })
+    get :index, params: filtered.merge(metric: 'open')
+    assert_response :success
+    assert_empty @controller.instance_variable_get(:@matching_issue_ids)
+    assert_select 'form input[name="v[subject][]"][value="zz-ad-hoc-no-such-subject"]'
+  end
+
   test 'initial live Time page renders filters without issue or time scans' do
     Issue.expects(:visible).never
     TimeEntry.expects(:visible).never
