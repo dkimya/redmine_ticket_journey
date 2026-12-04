@@ -22,7 +22,7 @@ class TicketJourneyQaReport
       journal.details.filter_map do |detail|
         next unless detail.property == 'attr' && detail.prop_key == 'status_id'
 
-        { id: detail.id, at: journal.created_on, user_id: journal.user_id,
+        { id: detail.id, journal_id: journal.id, at: journal.created_on, user_id: journal.user_id,
           from: statuses[detail.old_value.to_s]&.name&.strip, to: statuses[detail.value.to_s]&.name&.strip,
           reason: reason&.value.to_s.strip.presence }
       end
@@ -31,6 +31,7 @@ class TicketJourneyQaReport
 
   def self.false_passes(changes, reason_visible:)
     pass = nil
+    last_reason = nil
     changes.filter_map do |change|
       if change[:from] == 'Feedback' && change[:to] == 'Review'
         pass = change
@@ -39,13 +40,15 @@ class TicketJourneyQaReport
       pass = nil if change[:to] == 'Feedback' || COMPLETED.include?(change[:to])
       next unless change[:to] == 'Returned'
 
+      reason = reason_visible ? change[:reason] : nil
+      prior_reason = reason ? nil : last_reason
+      last_reason = change if reason
       previous_pass, pass = pass, nil
       next unless previous_pass && FALSE_PASS_SOURCES.include?(change[:from])
 
-      reason = change[:reason] if reason_visible
       next if reason && reason != FALSE_PASS_REASON
 
-      change.merge(reason: reason, pass: previous_pass)
+      change.merge(reason: reason, pass: previous_pass, prior_reason: prior_reason)
     end
   end
 
@@ -351,7 +354,7 @@ class TicketJourneyQaReport
         next unless tester_in_scope?(event[:pass][:user_id])
 
         audit = corrections.fetch([issue.id, event[:id]], [])
-        @returns << row.merge(event: event, audit: audit, points: penalty(weight, event, audit))
+        @returns << row.merge(event: event, audit: audit, points: penalty(weight, event, audit), reason_visible: reason_visible)
       end
       add_bug(row, values, sources[issue.id]) if issue.tracker.name == 'Bug'
       if time_allowed

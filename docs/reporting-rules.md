@@ -31,7 +31,9 @@ keeps other historical actors and pending attribution visible.
 Only a same-journal False QA Pass reason on a return from Review, Ready to Merge
 or Final Check can deduct the ticket's CW from the preceding Feedback-to-
 Review actor. Each pass can be charged once. Missing or hidden reasons remain
-pending. A Bug with visible current Detected By = QA credits its creator its CW.
+pending. The review table links to visible history and may show the last recorded
+reason on an earlier return for context. Earlier reasons do not affect scoring
+for a later return. A Bug with visible current Detected By = QA credits its creator its CW.
 A visible current Bug Source of Test Escape separately deducts twice the Bug CW
 from the Final Check actor who closed the uniquely related visible source before
 the Bug was created. Missing weights and unclear escape sources stay in review.

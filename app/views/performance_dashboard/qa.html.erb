@@ -113,15 +113,48 @@
       <% if @qa_tester_ids.empty? %>
         <p>All return incidents by recorded reason: <%= report.return_reasons.sort.map { |label, count| "#{label}: #{count}" }.join(' · ').presence || 'None' %></p>
       <% end %>
-      <table class="list"><thead><tr><th>Ticket</th><th>Feedback pass</th><th>Return</th><th>Reason</th><th>QA points</th><th>Corrections</th></tr></thead><tbody>
+      <div class="autoscroll"><table class="list">
+      <thead><tr><th>Ticket</th><th>Feedback pass</th><th>Return</th><th>Reason</th><th>QA points</th><th>Review action</th><th>Corrections</th></tr></thead><tbody>
       <% report.returns.each do |row| %>
-        <% issue, event, audit = row.values_at(:issue, :event, :audit) %>
+        <% issue, event, audit = row.values_at(:issue, :event, :audit)
+           prior_reason = event[:prior_reason]
+           prior_visible = prior_reason && @qa_review_journal_ids.include?(prior_reason[:journal_id])
+           return_visible = @qa_review_journal_ids.include?(event[:journal_id])
+           reason_visible = return_visible && row[:reason_visible]
+           pass = event[:pass] %>
         <tr id="qa-return-<%= event[:id] %>">
           <td><%= qa_ticket_link(issue) %></td>
-          <td><%= @qa_actors[event[:pass][:user_id]]&.name || 'Actor unavailable' %> · <%= format_time(event[:pass][:at]) %></td>
-          <td><%= event[:from] %> · <%= format_time(event[:at]) %></td>
-          <td><%= event[:reason] || 'Reason unavailable in return journal' %></td>
-          <td><%= audit.last&.excluded? ? 'Excluded from QA scoring' : (row[:points] ? performance_number(row[:points]) : 'Pending data review') %></td>
+          <td><%= @qa_actors[pass[:user_id]]&.name || 'Actor unavailable' %> · <%= qa_review_history_link(issue, pass) %></td>
+          <td>
+            <%= event[:from] %> → Returned · <%= qa_review_history_link(issue, event) %>
+            <% if return_visible && (returner = @qa_actors[event[:user_id]]) %><br><%= returner.name %><% end %>
+          </td>
+          <td>
+            <% if reason_visible %>
+              <%= event[:reason] || 'No reason recorded on this return' %>
+              <% if prior_visible %>
+                <br>Last recorded reason: <%= prior_reason[:reason] %> (<%= qa_review_history_link(issue, prior_reason) %>)
+              <% end %>
+            <% else %>
+              Return reason unavailable
+            <% end %>
+          </td>
+          <td><%= audit.last&.excluded? ? 'Excluded from QA scoring' : (row[:points] ? performance_number(row[:points]) : 'No penalty applied') %></td>
+          <td>
+            <% if audit.last&.excluded? || row[:points] %>
+              —
+            <% elsif !reason_visible %>
+              Ask a reviewer with access to check the return entry.
+            <% elsif event[:reason].nil? && prior_visible %>
+              Check whether the earlier reason applies or ask the person who returned the ticket.
+            <% elsif event[:reason].nil? %>
+              Ask the person who returned the ticket to confirm the reason.
+            <% elsif pass[:user_id].nil? %>
+              Check who recorded the Feedback pass.
+            <% else %>
+              Check the ticket’s Complexity Weight.
+            <% end %>
+          </td>
           <td>
             <% if audit.any? %>
               <details><summary>Correction history (<%= audit.size %>)</summary>
@@ -145,7 +178,7 @@
           </td>
         </tr>
       <% end %>
-      </tbody></table>
+      </tbody></table></div>
     </details>
 
     <details class="performance-section performance-notes">

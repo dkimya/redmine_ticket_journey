@@ -450,10 +450,26 @@ class PerformanceDashboardController < ApplicationController
         .select { |issue| qa_correction_allowed?(issue) }.map(&:project_id).to_set
       actors = @qa_report.bugs.flat_map { |row| [row[:finder_id], row[:escape_actor]] }
       @qa_report.returns.each { |row| actors.concat([row[:event][:pass][:user_id], *row[:audit].map(&:user_id)]) }
+      prepare_qa_review_history(actors)
       @qa_report.tested.each { |row| actors.concat(row[:verdicts].map(&:last)) }
       @qa_actors = User.where(id: actors.compact.uniq).index_by(&:id)
     end
     render :qa
+  end
+
+  def prepare_qa_review_history(actors)
+    entries = @qa_report.returns.flat_map do |row|
+      [row[:event], row[:event][:pass], row[:event][:prior_reason]].compact.map do |event|
+        [event[:journal_id], row[:issue].project]
+      end
+    end.to_h
+    @qa_review_journal_ids = Journal.where(id: entries.keys.compact).filter_map do |journal|
+      if !journal.private_notes? || journal.user_id == User.current.id ||
+          User.current.allowed_to?(:view_private_notes, entries.fetch(journal.id))
+        actors << journal.user_id
+        journal.id
+      end
+    end.to_set
   end
 
   def render_qa_detail

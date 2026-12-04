@@ -35,6 +35,19 @@ class TicketJourneyQaReportTest < ActiveSupport::TestCase
     assert_equal({ work: 5.0, rework: 4.0 }, TicketJourneyQaReport.test_time(entries, day.in_time_zone))
   end
 
+  test 'an earlier return reason is review context and leaves the later return unscored' do
+    prior = change(1, 'Final Check', 'Returned', reason: 'Missed Requirement / Misunderstanding')
+    pass = change(2, 'Feedback', 'Review', actor: 3)
+    pending = change(3, 'Final Check', 'Returned')
+    event = TicketJourneyQaReport.false_passes([prior, pass, pending], reason_visible: true).sole
+
+    assert_equal prior, event[:prior_reason]
+    assert_nil event[:reason]
+    assert_nil TicketJourneyQaReport.allocate.send(:penalty, 5, event, [])
+    hidden = TicketJourneyQaReport.false_passes([prior, pass, pending], reason_visible: false).last
+    assert_nil hidden[:prior_reason]
+  end
+
   test 'filtering a Bug that was both found and escaped keeps each score with its actor' do
     report = TicketJourneyQaReport.allocate
     report.instance_variable_set(:@tester_ids, Set[4])

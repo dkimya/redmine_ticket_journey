@@ -206,6 +206,13 @@ module PerformanceDashboardHelper
     performance_drilldown_link("##{issue.id} #{issue.subject}", issue_path(issue))
   end
 
+  def qa_review_history_link(issue, event, label = format_time(event[:at]))
+    return label unless @qa_review_journal_ids.include?(event[:journal_id])
+
+    performance_drilldown_link(label, issue_path(issue, anchor: "change-#{event[:journal_id]}"),
+      title: 'View ticket history entry')
+  end
+
   def qa_ticket_count_link(rows, metric, show_weight: true, **filters)
     count = TicketJourneyQaDashboardSummary.ticket_count(rows)
     label = show_weight ? "#{count} (#{performance_number(TicketJourneyQaDashboardSummary.ticket_weight(rows))} CW)" : count
