@@ -1,3 +1,4 @@
-<% URI.decode_www_form(@ad_hoc_params.to_query).each do |name, value| %>
+<% context = local_assigns[:context] || @ad_hoc_params.merge(@ad_hoc_selections.slice(:tester_ids)) %>
+<% URI.decode_www_form(context.compact.to_query).each do |name, value| %>
   <%= hidden_field_tag name, value, id: nil %>
 <% end %>

@@ -8,8 +8,7 @@
   <% columns = periodic_ticket_detail_columns %>
   <% if @ad_hoc %><details class="performance-list-options"><summary>Options → Columns and grouping</summary><% end %>
   <%= form_tag performance_dashboard_path(@project), method: :get, class: 'periodic-detail-options' do %>
-    <%= render 'ad_hoc_context' if @ad_hoc %>
-    <% performance_detail_params.except(:group_by, :detail_options, :detail_columns, *(@ad_hoc_params || {}).keys).each do |key, value| %><% Array(value).each do |item| %><%= hidden_field_tag(key == :owner_ids ? 'owner_ids[]' : key, item, id: nil) %><% end %><% end %>
+    <%= render 'ad_hoc_context', context: performance_detail_params.except(:group_by, :detail_options, :detail_columns) %>
     <% if @ad_hoc %>
       <%= hidden_field_tag :detail_options, '1' %>
       <fieldset><legend>Columns</legend>

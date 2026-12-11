@@ -7,7 +7,7 @@
   <% if @metric == 'reassigned' %><p>Review these handoffs and the recorded schedule changes to understand what prompted reassignment.</p><% end %>
   <p class="periodic-provisional">Provisional rules. Personal hours follow the report owner's recorded time-entry user_id and the displayed interval. Ticket cost is visible direct lifetime hours through RED from all logged users. Package classification uses the report period and current-status checks; reopened tickets cannot count as delivered. Current ticket owners, estimates and weights apply. Capacity/targets are settings, not sums of these ticket rows.</p>
   <%= form_tag performance_dashboard_path(@project), method: :get do %>
-    <% periodic_time_params(metric: @metric).except(:time_group).each do |key, value| %><% Array(value).each do |item| %><%= hidden_field_tag(key == :owner_ids ? 'owner_ids[]' : key, item, id: nil) %><% end %><% end %>
+    <%= render 'ad_hoc_context', context: periodic_time_params(metric: @metric).except(:time_group) %>
     <%= label_tag :sort, 'Sort' %><%= select_tag :sort, options_for_select([['Ticket ID', 'id'], ['Report owner / logged user', 'actor']], @time_sort) %><%= select_tag :direction, options_for_select([['Ascending', 'asc'], ['Descending', 'desc']], @direction) %>
     <%= label_tag :time_group, 'Group by' %><%= select_tag :time_group, options_for_select([['None', ''], ['Logged user', 'actor'], ['Project', 'project'], ['Tracker', 'tracker'], ['Status at RED', 'status']], @time_group) %><%= submit_tag 'Apply options', name: nil %>
     <%= render 'ticket_journey/report_refresh_status' %>

@@ -57,6 +57,33 @@ class PerformanceDashboardTest < ActionController::TestCase
     assert_select 'form input[name="v[subject][]"][value="zz-ad-hoc-no-such-subject"]'
   end
 
+  test 'Ad-Hoc section links keep the date-driven mode and native issue filters' do
+    context = { project_id: @project.identifier, ad_hoc: '1',
+      f: ['subject'], op: { subject: '~' }, v: { subject: ['Ad-Hoc example'] } }
+    get :index, params: context
+    assert_response :success
+    assert_select '#query_form input[name="rsd"][value=?]', Date.current.beginning_of_month.iso8601
+    assert_select '#query_form input[name="red"][value=?][required]', Date.current.iso8601
+    assert_select '#query_form input[name="rsd"][required]', count: 0
+
+    get :index, params: context.merge(tab: 'time', rsd: '', red: '2026-11-30')
+    assert_response :success
+    assert_template :time
+    assert_select '.performance-header p', text: /Live Snapshot as of/
+    assert_select '.performance-tabs a', count: 4 do |links|
+      links.each do |link|
+        query = Rack::Utils.parse_nested_query(URI.parse(link['href']).query)
+        assert_equal '', query['rsd']
+        assert_equal '2026-11-30', query['red']
+        assert_equal ['Ad-Hoc example'], query.dig('v', 'subject')
+      end
+    end
+
+    get :index, params: context.merge(tab: 'returns', rsd: '2026-11-01', red: '2026-11-30')
+    assert_response :success
+    assert_template :periodic_returns
+  end
+
   test 'initial live Time page renders filters without issue or time scans' do
     Issue.expects(:visible).never
     TimeEntry.expects(:visible).never

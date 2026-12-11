@@ -20,8 +20,9 @@ class TicketJourneyPerformanceTimeTrends
 
   # Independent of Ticket Owner, tracker and status: all visible linked-ticket
   # entries booked by selected users in the visible project hierarchy.
-  def self.logged_hours_for(project_ids, owner_ids, from, through)
+  def self.logged_hours_for(project_ids, owner_ids, from, through, issue_ids: nil)
     issues = Issue.visible(User.current).where(project_id: project_ids).select(:id)
+    issues = issues.where(id: issue_ids) if issue_ids
     TimeEntry.visible(User.current).where(issue_id: issues, user_id: owner_ids)
       .where(spent_on: from..through)
       .where('time_entries.hours >= 0 AND time_entries.hours <= ?', Float::MAX)

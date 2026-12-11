@@ -10,7 +10,7 @@ class PerformanceDashboardController < ApplicationController
     return render_404 unless %w[live periodic].include?(@dashboard_type)
     @performance_tab = params[:tab].presence || 'tickets'
     return render_404 unless %w[tickets returns time qa].include?(@performance_tab)
-    return render_404 if @ad_hoc && @performance_tab != 'tickets'
+    prepare_ad_hoc_report if @ad_hoc
     return render_qa if @performance_tab == 'qa'
     @metric = params[:metric].presence
     @periodic_tickets = @dashboard_type == 'periodic' && @performance_tab == 'tickets'
@@ -30,7 +30,7 @@ class PerformanceDashboardController < ApplicationController
       @return_mode ? TicketJourneyPerformanceReturns::LABELS : TicketJourneyPerformance::DETAIL_LABELS
     end
     return render_404 if @metric && !labels.key?(@metric) && (@dashboard_type == 'periodic' || @metric != 'owner_changes')
-    @date = params[:as_of].present? ? Date.iso8601(params[:as_of]) : Date.current
+    @date ||= params[:as_of].present? ? Date.iso8601(params[:as_of]) : Date.current
     raise ArgumentError if @date > Date.current
     @time_month = nil
     if @time_mode && %w[time_delivered time_delivered_excluded].include?(@metric)
@@ -39,13 +39,12 @@ class PerformanceDashboardController < ApplicationController
     end
     requested_owners = Array(params[:owner_ids].presence || params[:owner_id]).map(&:to_s).reject(&:blank?).uniq
     requested_set = requested_owners.to_set
-    prepare_ad_hoc_query if @ad_hoc
     return render_error(message: 'Review the Ad-Hoc filters and apply again.', status: 422) if @ad_hoc_invalid && @metric
     if @dashboard_type == 'periodic'
       return render_404 unless requested_owners.all? { |id| id.match?(/\A[1-9]\d*\z/) }
 
-      @period_end = params[:red].present? ? Date.iso8601(params[:red]) : @date
-      @period_start = params[:rsd].present? ? Date.iso8601(params[:rsd]) : @period_end.beginning_of_month
+      @period_end ||= params[:red].present? ? Date.iso8601(params[:red]) : @date
+      @period_start ||= params[:rsd].present? ? Date.iso8601(params[:rsd]) : @period_end.beginning_of_month
       raise ArgumentError if @period_start > @period_end || @period_end > Date.current
 
       # Initial Periodic navigation uses only the lightweight member selector.
@@ -325,7 +324,9 @@ class PerformanceDashboardController < ApplicationController
       render :details
     end
   rescue ArgumentError
-    message = if @dashboard_type == 'periodic'
+    message = if @ad_hoc
+      'Choose a valid To date on or before today. From can be blank or on or before To.'
+    elsif @dashboard_type == 'periodic'
       'Choose valid report dates: RSD must be on or before RED, and RED must be on or before today.'
     else
       'Choose a valid As of Date on or before today.'
@@ -378,7 +379,17 @@ class PerformanceDashboardController < ApplicationController
 
   private
 
-  def prepare_ad_hoc_query
+  def prepare_ad_hoc_report
+    @date = Date.iso8601(params.fetch(:red, params[:as_of].presence || Date.current.iso8601).to_s)
+    raise ArgumentError if @date > Date.current
+
+    from = params.fetch(:rsd, @dashboard_type == 'live' ? '' : @date.beginning_of_month.iso8601)
+    @period_start = Date.iso8601(from.to_s) if from.present?
+    raise ArgumentError if @period_start && @period_start > @date
+
+    @dashboard_type = @period_start ? 'periodic' : 'live'
+    @period_end = @date if @period_start
+    @ad_hoc_selections = params.permit(:owner_id, owner_ids: [], tester_ids: []).to_h.symbolize_keys
     @query = IssueQuery.new(name: '_', project: @project)
     filters = params.permit(f: [], op: {}, v: {}).to_h
     fields = Array(filters[:f]).reject(&:blank?)
@@ -395,18 +406,26 @@ class PerformanceDashboardController < ApplicationController
     @query.build_from_params(f: fields, op: operators, v: values) unless @ad_hoc_invalid
     @query.add_filter('status_id', '*') if fields.empty?
     @ad_hoc_invalid ||= !@query.valid?
-    @ad_hoc_params = { ad_hoc: '1', dashboard_type: @dashboard_type, **@query.as_params.slice(:f, :op, :v) }
-    @ad_hoc_params.merge!(params.permit(:rsd, :red).to_h.symbolize_keys) if @dashboard_type == 'live'
+    @ad_hoc_params = { ad_hoc: '1', rsd: @period_start&.iso8601 || '', red: @date.iso8601,
+      **@query.as_params.slice(:f, :op, :v) }
   end
 
   def apply_ad_hoc_query(scope)
     return scope unless @ad_hoc
     return scope.none if @ad_hoc_invalid
-    return scope if @query.filters.all? { |field, filter| %w[status_id subproject_id].include?(field) && filter[:operator] == '*' }
+    ids = ad_hoc_issue_ids
+    ids ? scope.where(id: ids) : scope
+  end
 
-    query = @query.dup
-    query.add_filter('subproject_id', '*') unless query.has_filter?('subproject_id')
-    scope.where(id: query.base_scope.reselect('issues.id'))
+  def ad_hoc_issue_ids
+    return unless @ad_hoc
+    return if @query.filters.all? { |field, filter| %w[status_id subproject_id].include?(field) && filter[:operator] == '*' }
+
+    @ad_hoc_issue_ids ||= begin
+      query = @query.dup
+      query.add_filter('subproject_id', '*') unless query.has_filter?('subproject_id')
+      query.base_scope.reselect('issues.id')
+    end
   end
 
   def render_qa
@@ -425,7 +444,7 @@ class PerformanceDashboardController < ApplicationController
     @qa_available_roles = @qa_tester_ids.empty? ? TicketJourneyQaDashboardSummary::ROLES :
       @qa_roles_by_tester.values_at(*@qa_tester_ids).compact.flatten.uniq
 
-    if params[:calculate] == '1'
+    if params[:calculate] == '1' && !@ad_hoc_invalid
       project_ids = if @qa_tester_ids.empty?
         performance_project_ids
       else
@@ -433,7 +452,8 @@ class PerformanceDashboardController < ApplicationController
       end
       @qa_report = TicketJourneyQaReport.new(project_ids: project_ids, user: User.current,
         finish: cutoff, start: @period_start, tester_ids: @qa_tester_ids, tester_roles: @qa_roles_by_tester,
-        include_tasks: params[:qa_detail].blank?, listed_tester_ids: @qa_comparison_testers.map(&:id)).calculate
+        include_tasks: params[:qa_detail].blank?, listed_tester_ids: @qa_comparison_testers.map(&:id),
+        issue_ids: ad_hoc_issue_ids).calculate
       @qa_summary_source = TicketJourneyQaDashboardSummary.new(@qa_report, roles: @qa_available_roles)
       return render_qa_detail if params[:qa_detail].present?
 
@@ -538,14 +558,17 @@ class PerformanceDashboardController < ApplicationController
   end
 
   def qa_filters
-    @dashboard_type = params[:dashboard_type].presence || 'live'
+    @ad_hoc = params[:ad_hoc] == '1'
+    @dashboard_type ||= params[:dashboard_type].presence || (@ad_hoc ? 'periodic' : 'live')
     return unless %w[live periodic].include?(@dashboard_type)
 
-    @date = params[:as_of].present? ? Date.iso8601(params[:as_of]) : Date.current
+    prepare_ad_hoc_report if @ad_hoc && !@ad_hoc_params
+    @date ||= params[:as_of].present? ? Date.iso8601(params[:as_of]) : Date.current
     return if @date > Date.current
 
     @selected_owner_ids = []
     @qa_params = { tab: 'qa', dashboard_type: @dashboard_type, calculate: '1', as_of: @date.iso8601 }
+    @qa_params.merge!(@ad_hoc_params, @ad_hoc_selections.except(:tester_ids)) if @ad_hoc
     tester_ids = Array(params[:tester_ids]).reject(&:blank?)
     return unless tester_ids.all? { |id| id.to_s.match?(/\A[1-9]\d*\z/) }
 
@@ -553,8 +576,8 @@ class PerformanceDashboardController < ApplicationController
     @qa_params[:tester_ids] = @qa_tester_ids if @qa_tester_ids.any?
     return @date if @dashboard_type == 'live'
 
-    @period_end = params[:red].present? ? Date.iso8601(params[:red]) : @date
-    @period_start = params[:rsd].present? ? Date.iso8601(params[:rsd]) : @period_end.beginning_of_month
+    @period_end ||= params[:red].present? ? Date.iso8601(params[:red]) : @date
+    @period_start ||= params[:rsd].present? ? Date.iso8601(params[:rsd]) : @period_end.beginning_of_month
     return if @period_start > @period_end || @period_end > Date.current
 
     @qa_params.merge!(rsd: @period_start.iso8601, red: @period_end.iso8601)
@@ -1076,7 +1099,7 @@ class PerformanceDashboardController < ApplicationController
     @time_trend_restricted_projects = project_ids.size - visible_time_projects.size
     dates = @time_trend.map { |point| point[:date] }
     totals = TicketJourneyPerformanceTimeTrends.logged_hours_for(visible_time_projects, @selected_owner_ids,
-      dates.first.beginning_of_month, dates.last)
+      dates.first.beginning_of_month, dates.last, **(@ad_hoc ? { issue_ids: ad_hoc_issue_ids } : {}))
     TicketJourneyPerformanceTimeTrends.add_logged_hours!(@time_owner_trends, totals)
     @time_trend_entries = @selected_owners.map do |owner|
       points = @time_owner_trends.fetch(owner.id.to_s)

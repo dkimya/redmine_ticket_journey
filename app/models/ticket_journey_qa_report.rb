@@ -93,7 +93,7 @@ class TicketJourneyQaReport
               :time, :time_unavailable, :activity_configured, :detected_field, :dashboard_rows
 
   def initialize(project_ids:, user:, finish:, start: nil, tester_ids: [], tester_roles: nil, include_tasks: false,
-                 listed_tester_ids: tester_ids)
+                 listed_tester_ids: tester_ids, issue_ids: nil)
     @user, @start, @finish = user, start, finish
     @tester_ids = tester_ids.to_set
     @tester_roles = tester_roles
@@ -105,6 +105,7 @@ class TicketJourneyQaReport
     trackers = include_tasks ? TECHNICAL_TRACKERS + [TASK_TRACKER] : TECHNICAL_TRACKERS
     @issues = Issue.visible(user).where(project_id: project_ids)
       .joins(:tracker).where(trackers: { name: trackers })
+    @issues = @issues.where(id: issue_ids) if issue_ids
     @queue, @bugs, @returns, @passes = [], [], [], []
     @return_reasons = Hash.new(0)
     @tested = []

@@ -1,8 +1,10 @@
-<%= form_tag performance_dashboard_path(@project), method: :get, class: 'performance-filters performance-qa-filters' do %>
+<%= form_tag performance_dashboard_path(@project), method: :get, class: (@ad_hoc ? 'performance-filters' : 'performance-filters performance-qa-filters'), id: ('query_form' if @ad_hoc) do %>
   <%= hidden_field_tag :tab, 'qa' %>
-  <%= hidden_field_tag :dashboard_type, @dashboard_type %>
+  <%= hidden_field_tag :dashboard_type, @dashboard_type unless @ad_hoc %>
   <%= hidden_field_tag :calculate, '1' %>
-  <% if @period_start %>
+  <% if @ad_hoc %>
+    <%= render 'ad_hoc_dates' %>
+  <% elsif @period_start %>
     <div><%= label_tag :rsd, 'Report Start Date' %><%= date_field_tag :rsd, @period_start.iso8601, max: Date.current.iso8601, required: true %></div>
     <div><%= label_tag :red, 'Report End Date' %><%= date_field_tag :red, @period_end.iso8601, max: Date.current.iso8601, required: true %></div>
   <% else %>
@@ -19,8 +21,10 @@
   <% else %>
     <p>No active users with a QA or QA-L2 role in this project or its visible subprojects.</p>
   <% end %>
+  <%= render 'ad_hoc_filters' if @ad_hoc %>
   <div class="performance-qa-filter-actions">
     <%= submit_tag 'Apply', name: nil %>
+    <%= link_to 'Clear filters', performance_dashboard_path(@project, **ad_hoc_section_params('qa').except(:f, :op, :v).merge(calculate: '1')) if @ad_hoc %>
     <%= render 'ticket_journey/report_refresh_status' %>
   </div>
 <% end %>

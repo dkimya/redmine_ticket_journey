@@ -1,0 +1,11 @@
+<%= hidden_field_tag :ad_hoc, '1' %>
+<%= render 'ad_hoc_context', context: (@performance_tab == 'qa' ? @ad_hoc_selections.except(:tester_ids) : @ad_hoc_selections.slice(:tester_ids)) %>
+<div>
+  <%= label_tag :rsd, 'From' %>
+  <%= date_field_tag :rsd, @period_start&.iso8601, max: Date.current.iso8601, aria: { describedby: 'ad-hoc-date-help' } %>
+  <small id="ad-hoc-date-help">Leave blank for a Live Snapshot as of the To date.</small>
+</div>
+<div>
+  <%= label_tag :red, 'To' %>
+  <%= date_field_tag :red, @date.iso8601, max: Date.current.iso8601, required: true %>
+</div>

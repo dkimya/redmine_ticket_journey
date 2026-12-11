@@ -7,7 +7,7 @@
   <p>Total: <%= performance_number(@mix_summary[:total]) %> h · Known valid visible hours: <%= performance_number(@mix_summary[:known]) %> · Invalid records: <%= @mix_summary[:invalid] %>. These are grouped work-date totals, not lifetime ticket costs. Archived effort receives no completed-output credit.</p>
   <% if @mix_filters.except(:mix_scope).any? %><p>Filters: <% @mix_filters.except(:mix_scope).each do |key, value| %><span><%= key.to_s.delete_prefix('mix_').humanize %>: <%= periodic_time_mix_name({ mix_activity: :activity_id, mix_user: :user_id, mix_category: :category }.fetch(key, key), value) %> · </span><% end %></p><% end %>
   <%= form_tag performance_dashboard_path(@project), method: :get do %>
-    <% periodic_time_mix_params(@mix_scope, @mix_filters).each do |key, value| %><% Array(value).each do |item| %><%= hidden_field_tag(key == :owner_ids ? 'owner_ids[]' : key, item, id: nil) %><% end %><% end %>
+    <%= render 'ad_hoc_context', context: periodic_time_mix_params(@mix_scope, @mix_filters) %>
     <%= label_tag :mix_sort, 'Sort' %><%= select_tag :mix_sort, options_for_select([['Work date', 'day'], ['User', 'user'], ['Activity', 'activity'], ['Ticket', 'ticket']], @mix_sort) %>
     <%= select_tag :direction, options_for_select([['Ascending', 'asc'], ['Descending', 'desc']], @mix_direction), aria: { label: 'Sort direction' } %>
     <%= label_tag :mix_group, 'Group by' %><%= select_tag :mix_group, options_for_select([['None', ''], ['Tracker', 'tracker'], ['Work category', 'category'], ['Logged user', 'user'], ['Activity', 'activity']], params[:mix_group]) %><%= submit_tag 'Apply options', name: nil %>

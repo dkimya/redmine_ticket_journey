@@ -15,9 +15,7 @@
   <% non_merge_audit = %w[non_merge_incidents total_non_merge_incidents trend_non_merge].include?(@metric); unknown_audit = %w[unknown_return_reasons total_unknown_return_reasons trend_unknown_return_reasons].include?(@metric) %>
   <% if non_merge_audit %><p>Only known non-merge incidents are listed. The denominator includes all returned tickets, including merge-only tickets. Missing/hidden reasons make the non-Merge metric unavailable.</p><% end %>
   <%= form_tag performance_dashboard_path(@project), method: :get do %>
-    <% performance_owner_params.each do |key, value| %><% Array(value).each do |id| %><%= hidden_field_tag(key == :owner_ids ? 'owner_ids[]' : 'owner_id', id, id: nil) %><% end %><% end %>
-    <%= hidden_field_tag :tab, 'returns' %><%= hidden_field_tag :metric, @metric %><%= hidden_field_tag :as_of, @date.iso8601 %>
-    <% if @periodic_returns %><%= hidden_field_tag :dashboard_type, 'periodic' %><%= hidden_field_tag :rsd, @period_start.iso8601 %><%= hidden_field_tag :red, @period_end.iso8601 %><%= hidden_field_tag :trend_date, @trend_date&.iso8601 %><% end %>
+    <%= render 'ad_hoc_context', context: performance_return_params(metric: @metric) %>
     <%= label_tag :sort, 'Sort' %><%= select_tag :sort, options_for_select([['Ticket ID', 'id'], ['Total returns', 'return_count'], ['Consecutive returns', 'repeat_count']], @return_detail_sort) %>
     <%= select_tag :direction, options_for_select([['Ascending', 'asc'], ['Descending', 'desc']], @direction), aria: { label: 'Sort direction' } %>
     <%= label_tag :group_by, 'Group by' %><%= select_tag :group_by, options_for_select([['None', ''], ['Project', 'project'], ['Tracker', 'tracker'], ['Owner', 'owner'], ['Status', 'status']], @group_by) %><%= submit_tag 'Apply options', name: nil %>

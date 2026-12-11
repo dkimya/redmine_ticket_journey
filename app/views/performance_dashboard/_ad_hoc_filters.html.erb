@@ -1,0 +1,6 @@
+<fieldset class="performance-ad-hoc-filters">
+  <legend>Filters</legend>
+  <p>Redmine filters such as Status and Assignee use current ticket values. The report dates control when performance is measured.</p>
+  <%= render 'queries/filters', query: @query %>
+  <% if @ad_hoc_invalid %><p class="error" role="alert">Review the filters and apply again.<% if @query.errors.any? %> <%= @query.errors.full_messages.to_sentence %><% end %></p><% end %>
+</fieldset>

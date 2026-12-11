@@ -33,6 +33,23 @@ class PerformanceQaTest < ActionController::TestCase
     assert_template :qa_detail
   end
 
+  test 'Ad-Hoc QA applies the issue filter to its report and preserves return navigation' do
+    get :index, params: { project_id: @project.identifier, tab: 'qa', ad_hoc: '1',
+      rsd: '', red: Date.current.iso8601, calculate: '1', owner_id: '1',
+      f: ['subject'], op: { subject: '~' }, v: { subject: ['zz-ad-hoc-no-such-subject'] } }
+    assert_response :success
+    assert_empty @controller.instance_variable_get(:@qa_report).dashboard_rows
+    assert_select '#query_form #filters-table'
+    assert_select '#query_form input[name=owner_id][value="1"]'
+    assert_select '#query_form input[name=red][required]'
+    assert_select '.performance-tabs a', text: 'Tickets' do |links|
+      query = Rack::Utils.parse_nested_query(URI.parse(links.first['href']).query)
+      assert_equal '1', query['owner_id']
+      assert_equal '', query['rsd']
+      assert_equal ['zz-ad-hoc-no-such-subject'], query.dig('v', 'subject')
+    end
+  end
+
   test 'Periodic QA shows completion trends without a Live queue and validates interval links' do
     period = { project_id: @project.identifier, tab: 'qa', calculate: '1', dashboard_type: 'periodic',
       rsd: '2026-01-01', red: '2026-01-31' }

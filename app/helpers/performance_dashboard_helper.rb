@@ -260,11 +260,11 @@ module PerformanceDashboardHelper
   end
 
   def performance_time_params(overrides = {})
-    performance_owner_params.merge(tab: 'time', as_of: @date.iso8601, time_month: @time_month&.iso8601).merge(overrides)
+    performance_report_owner_params.merge(tab: 'time', as_of: @date.iso8601, time_month: @time_month&.iso8601).merge(overrides)
   end
 
   def performance_time_link(label, metric, ids = @selected_owner_ids)
-    performance_drilldown_link label, performance_dashboard_path(@project, **performance_owner_params(ids), tab: 'time', as_of: @date.iso8601, metric: metric)
+    performance_drilldown_link label, performance_dashboard_path(@project, **performance_report_owner_params(ids), tab: 'time', as_of: @date.iso8601, metric: metric)
   end
 
   def performance_time_heading(label, key)
@@ -372,7 +372,7 @@ module PerformanceDashboardHelper
 
   def performance_return_params(overrides = {})
     return periodic_ticket_params({ tab: 'returns', trend_date: @trend_date&.iso8601 }.merge(overrides)) if @periodic_returns
-    performance_owner_params.merge(tab: 'returns', as_of: @date.iso8601).merge(overrides)
+    performance_report_owner_params.merge(tab: 'returns', as_of: @date.iso8601).merge(overrides)
   end
 
   def performance_return_link(label, metric, ids = @selected_owner_ids, **options)
@@ -380,7 +380,7 @@ module PerformanceDashboardHelper
       return performance_drilldown_link label, performance_dashboard_path(@project,
         **periodic_ticket_params({ tab: 'returns', metric: metric }, ids: ids)), **options
     end
-    performance_drilldown_link label, performance_dashboard_path(@project, **performance_owner_params(ids), tab: 'returns', as_of: @date.iso8601, metric: metric), **options
+    performance_drilldown_link label, performance_dashboard_path(@project, **performance_report_owner_params(ids), tab: 'returns', as_of: @date.iso8601, metric: metric), **options
   end
 
   def performance_return_heading(label, key)
@@ -405,7 +405,22 @@ module PerformanceDashboardHelper
   end
 
   def performance_report_owner_params(ids = @selected_owner_ids)
-    performance_owner_params(ids).merge(@ad_hoc_params || {})
+    context = performance_owner_params(ids)
+    return context unless @ad_hoc
+
+    context.merge(@ad_hoc_params, @ad_hoc_selections.slice(:tester_ids))
+  end
+
+  def ad_hoc_section_params(section)
+    context = @ad_hoc ? @ad_hoc_params.merge(@ad_hoc_selections) : { ad_hoc: '1' }
+    if @performance_tab != 'qa'
+      context = context.except(:owner_id, :owner_ids).merge(performance_owner_params)
+    elsif @qa_tester_ids.present?
+      context[:tester_ids] = @qa_tester_ids
+    end
+    context[:tab] = section unless section == 'tickets'
+    context[:calculate] = '1' if section == 'qa' && (params[:calculate] == '1' || @selected_owner_ids.present?)
+    context
   end
 
   def performance_comparison_link(value, metric, ids)

@@ -4,29 +4,26 @@
     <div class="performance-header-content<%= ' performance-ad-hoc-header' if @ad_hoc %>">
     <div><p class="performance-eyebrow">PERFORMANCE · <%= @ad_hoc ? 'AD-HOC REPORT' : (@dashboard_type == 'periodic' ? 'PERIODIC REPORT' : 'LIVE DASHBOARD') %></p><h2><%= local_assigns[:page_title] || (@dashboard_type == 'periodic' ? "#{@performance_tab.titleize} — Periodic Report" : @performance_tab.titleize) %></h2>
       <% if @dashboard_type == 'periodic' %>
-        <p>Reporting period: <%= format_date(@period_start) %> – <%= format_date(@period_end) %></p>
+        <p><%= @ad_hoc ? 'Periodic Report ·' : 'Reporting period:' %> <%= format_date(@period_start) %> – <%= format_date(@period_end) %></p>
       <% else %>
         <% intro = { 'returns' => 'Open tickets return analysis as of', 'tickets' => 'Ticket status and delivery performance as of',
                      'time' => 'Open ticket time analysis as of', 'qa' => 'QA workload and outcomes as of' } %>
-        <p><%= intro.fetch(@performance_tab) %> <%= format_date(@date) %></p>
+        <p><%= @ad_hoc ? 'Live Snapshot as of' : intro.fetch(@performance_tab) %> <%= format_date(@date) %></p>
       <% end %>
     </div>
     <% if @performance_tab == 'qa' %>
       <%= render 'qa_filters' if local_assigns.fetch(:show_filters, true) %>
     <% elsif local_assigns.fetch(:show_filters, true) %>
     <%= form_tag performance_dashboard_path(@project), method: :get, class: 'performance-filters', id: ('query_form' if @ad_hoc) do %>
-      <%= hidden_field_tag :ad_hoc, '1' if @ad_hoc %>
-      <%= hidden_field_tag :dashboard_type, @dashboard_type if @ad_hoc || @dashboard_type == 'periodic' %>
+      <%= hidden_field_tag :dashboard_type, @dashboard_type if !@ad_hoc && @dashboard_type == 'periodic' %>
       <%= hidden_field_tag :tab, @performance_tab unless @performance_tab == 'tickets' %>
-      <% if @dashboard_type == 'periodic' %>
+      <% if @ad_hoc %>
+        <%= render 'ad_hoc_dates' %>
+      <% elsif @dashboard_type == 'periodic' %>
         <%= hidden_field_tag :as_of, @date.iso8601 %>
         <div><%= label_tag :rsd, 'Report Start Date (RSD)' %><%= date_field_tag :rsd, @period_start.iso8601, max: Date.current.iso8601, required: true %></div>
         <div><%= label_tag :red, 'Report End Date (RED)' %><%= date_field_tag :red, @period_end.iso8601, max: Date.current.iso8601, required: true %></div>
       <% else %>
-        <% if @ad_hoc %>
-          <%= hidden_field_tag :rsd, @ad_hoc_params[:rsd] if @ad_hoc_params[:rsd].present? %>
-          <%= hidden_field_tag :red, @ad_hoc_params[:red] if @ad_hoc_params[:red].present? %>
-        <% end %>
         <div><%= label_tag :as_of, 'As of Date' %><%= date_field_tag :as_of, @date.iso8601, max: Date.current.iso8601, required: true %></div>
       <% end %>
       <% owner_options = @owners.map { |user| [user.name, user.id.to_s] } %>
@@ -35,19 +32,11 @@
         <% (@selected_owner_ids - known_ids).each { |id| owner_options << ["Selected owner ##{id}", id] } %>
       <% end %>
       <div class="performance-owner-field"><%= label_tag :owner_id, 'Ticket Owner(s)', id: 'performance-owner-label' %><%= select_tag 'owner_ids[]', options_for_select(owner_options, @selected_owner_ids), id: 'owner_id', multiple: true, size: 4, required: true, data: { performance_owner_picker: true } %><small class="performance-owner-fallback">Use Ctrl/Cmd to select multiple owners.</small></div>
-      <% if @ad_hoc %>
-        <fieldset class="performance-ad-hoc-filters">
-          <legend>Filters</legend>
-          <p>Redmine filters such as Status and Assignee use current ticket values. The report dates control when performance is measured.</p>
-          <%= render 'queries/filters', query: @query %>
-          <% if @ad_hoc_invalid %><p class="error" role="alert">Review the filters and apply again.<% if @query.errors.any? %> <%= @query.errors.full_messages.to_sentence %><% end %></p><% end %>
-        </fieldset>
-      <% end %>
+      <%= render 'ad_hoc_filters' if @ad_hoc %>
       <div>
         <%= submit_tag 'Apply', name: nil %>
         <% if @ad_hoc %>
-          <% reset_context = performance_owner_params.merge(@ad_hoc_params.except(:f, :op, :v), as_of: @date.iso8601)
-             reset_context.merge!(rsd: @period_start.iso8601, red: @period_end.iso8601) if @period_start %>
+          <% reset_context = ad_hoc_section_params(@performance_tab).except(:f, :op, :v) %>
           <%= link_to 'Clear filters', performance_dashboard_path(@project, **reset_context) %>
         <% end %>
         <%= render 'ticket_journey/report_refresh_status' %>
