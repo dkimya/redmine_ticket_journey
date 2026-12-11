@@ -53,7 +53,7 @@
             </dl>
           </div>
           <p class="performance-spent-formula">Total = time on Active + Ongoing + Archived tickets</p>
-          <p>Through <%= format_date(@date) %>; all entry authors.</p>
+          <p>Includes all contributors’ visible hours from the earliest logged entry on each ticket through the As of Date (<%= format_date(@date) %>), inclusive.</p>
           <p><%= report[:time_unavailable] %> tickets lack time-view permission. Other visibility restrictions may yield partial hours.</p>
         </article>
         <article class="performance-metric <%= performance_time_state(report[:balance_percent], @estimate_allowance, inclusive: false) %>"><h4>Estimate Balance for Active Tickets</h4><strong><%= performance_time_hours(report[:balance]) %></strong><p><%= report[:balance_percent].nil? ? 'N/A' : "#{performance_number(report[:balance_percent])}%" %></p><p><%= report[:balance].nil? ? 'Unavailable' : (report[:balance].zero? ? 'At estimate' : (report[:balance].positive? ? 'Remaining Estimate' : 'Above Estimate')) %></p><p><%= performance_time_link("#{report[:sets]['time_balance'].size} comparable tickets", 'time_balance') %>; estimate <%= performance_time_hours(report[:balance_estimate]) %>, visible spent <%= performance_time_hours(report[:balance_spent]) %>. Overrun allowance: <%= performance_number(@estimate_allowance) %>%.</p></article>
