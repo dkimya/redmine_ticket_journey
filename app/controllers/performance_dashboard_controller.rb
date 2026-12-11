@@ -1037,7 +1037,7 @@ class PerformanceDashboardController < ApplicationController
   end
 
   def render_time(rows)
-    @time_report = TicketJourneyPerformanceTime.calculate(rows, month: @time_month)
+    @time_report = TicketJourneyPerformanceTime.calculate(rows, as_of: @time_month || @date, month: @time_month)
     @estimate_allowance = TicketJourney::PerformanceSettings.time_threshold(@settings, 'performance_estimate_allowance')
     @sv_warning = TicketJourney::PerformanceSettings.time_threshold(@settings, 'performance_sv_warning')
     unless @metric

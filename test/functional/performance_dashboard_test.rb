@@ -142,6 +142,9 @@ class PerformanceDashboardTest < ActionController::TestCase
     assert_select '.performance-owner-change-note', count: 1
     assert_select '.performance-header p', text: /Open ticket time analysis/
     assert_select '.performance-header p', text: /Planned report/, count: 0
+    assert_select 'h4', text: 'Effort Variance (Hours)'
+    assert_select '.performance-time-deadline a', text: 'Unfinished at Deadline (0)'
+    assert_select '.performance-time-deadline.performance-return-warning', count: 0
     assert_equal 1, @controller.instance_variable_get(:@time_report)[:sets]['time_sv_excluded'].size
     TicketJourneyPerformanceTime.expects(:add_productivity!).never
     get :index, params: { project_id: @project.identifier, owner_id: '1', tab: 'time', as_of: date.iso8601, metric: 'time_sv_excluded' }
@@ -150,6 +153,34 @@ class PerformanceDashboardTest < ActionController::TestCase
     assert_select '.performance-time-details td', text: /Set Start Date/
     assert_select 'input[name="tab"][value="time"]'
     assert_nil @controller.instance_variable_get(:@time_trend)
+  end
+
+  test 'Ad-Hoc Live Time warns of unfinished deadlines and links with the applied filters' do
+    issue = Issue.find(1)
+    issue.tracker.update!(name: 'Bug')
+    date = Date.new(2026, 12, 10)
+    Issue.stubs(:visible).returns(Issue.where(id: issue.id))
+    Issue.any_instance.stubs(:visible_custom_field_values).returns([stub(custom_field: stub(id: 57), value: '1')])
+    TicketJourneyPerformance.stubs(:snapshot).returns(
+      { id: issue.id, owner_id: '1', status_name: 'In Progress', open: true, done: false,
+        due: date, weight: 2.0, missing_weight: false, delivered_at: nil, started: true })
+    context = { project_id: @project.identifier, owner_id: '1', tab: 'time', ad_hoc: '1', rsd: '', red: date.iso8601,
+      f: ['subject'], op: { subject: '~' }, v: { subject: [issue.subject] } }
+    get :index, params: context
+    assert_response :success
+    assert_select '.performance-time-deadline.performance-return-warning a', text: 'Unfinished at Deadline (1)' do |links|
+      query = Rack::Utils.parse_nested_query(URI.parse(links.first['href']).query)
+      assert_equal 'time_unfinished_at_deadline', query['metric']
+      assert_equal '1', query['owner_id']
+      assert_equal '', query['rsd']
+      assert_equal date.iso8601, query['red']
+      assert_equal [issue.subject], query.dig('v', 'subject')
+    end
+
+    get :index, params: context.merge(metric: 'time_unfinished_at_deadline')
+    assert_response :success
+    assert_equal [issue.id], @controller.instance_variable_get(:@matching_issue_ids)
+    assert_select '.performance-time-details tbody tr', count: 1
   end
 
   test 'Tickets trend uses current owner at each month end and skips trend work on drill down' do

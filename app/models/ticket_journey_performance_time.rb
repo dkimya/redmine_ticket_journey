@@ -8,7 +8,8 @@ class TicketJourneyPerformanceTime
     'time_priority_age_excluded' => 'Priority Open Tickets Without Usable Owner To Do History',
     'time_ongoing' => 'Ongoing Open Tickets — Excluded from Aging',
     'time_priority_ongoing' => 'Priority Ongoing Tickets — Excluded from Aging',
-    'time_sv' => 'Active Ticket Schedule Variance Contributors', 'time_sv_excluded' => 'Active Tickets Excluded from SV',
+    'time_unfinished_at_deadline' => 'Unfinished at Deadline',
+    'time_sv' => 'Active Ticket Effort Variance Contributors', 'time_sv_excluded' => 'Active Tickets Excluded from Effort Variance',
     'time_estimate_excluded' => 'Active Tickets Without Usable PM Estimates',
     'time_balance' => 'Estimate Balance Contributors',
     'time_active' => 'Active Open Tickets — Time',
@@ -103,7 +104,7 @@ class TicketJourneyPerformanceTime
     age <= 15 ? 0 : (age <= 30 ? 1 : (age <= 60 ? 2 : 3))
   end
 
-  def self.calculate(rows, month: nil)
+  def self.calculate(rows, as_of: nil, month: nil)
     open = rows.select { |row| row[:open] && !TicketJourneyPerformance::OPEN_EXCLUDED_STATUSES.include?(row[:status_name]) }
     priority = open.select { |row| priority?(row) }
     age_eligible = open.select { |row| TicketJourneyPerformance.aging_eligible?(row[:status_name]) }
@@ -113,6 +114,7 @@ class TicketJourneyPerformanceTime
     priority_age_eligible = priority.select { |row| TicketJourneyPerformance.aging_eligible?(row[:status_name]) }
     sets = {
       'time_open' => open, 'time_priority' => priority,
+      'time_unfinished_at_deadline' => as_of ? open.select { |row| row[:due] && row[:due] <= as_of } : [],
       'time_active' => active, 'time_archived' => archived,
       # Hot Fix is the Immediate view, not an invented tracker/custom-field rule.
       'time_immediate' => open.select { |row| row[:priority].match?(/immediate/i) },

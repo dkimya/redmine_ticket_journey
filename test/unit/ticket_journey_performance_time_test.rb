@@ -102,6 +102,18 @@ class TicketJourneyPerformanceTimeTest < ActiveSupport::TestCase
     assert_equal(-44.0, report[:balance])
   end
 
+  test 'unfinished at deadline uses the open population and includes the report date' do
+    date = Date.new(2026, 12, 10)
+    report = TicketJourneyPerformanceTime.calculate([
+      row(1, due: date), row(2, due: date - 1, planned: nil, exclusions: ['Set Start Date']),
+      row(3, due: date + 1), row(4), row(5, due: date, open: false),
+      row(6, due: date, status_name: 'On-Hold'), row(7, due: date, status_name: 'Ongoing')
+    ], as_of: date)
+
+    assert_equal [1, 2, 7], report[:sets]['time_unfinished_at_deadline'].map { |ticket| ticket[:id] }
+    assert_operator report[:sv], :>, 0
+  end
+
   test 'estimate exclusion hours reconcile overall spent with balance without treating hidden time as zero' do
     missing = row(2, estimate: nil, spent: 515.3, planned: nil, age: nil,
       exclusions: ['Set a positive finite PM Estimate'])

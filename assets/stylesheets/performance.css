@@ -558,6 +558,8 @@
 .performance-time-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
 .performance-time-cards .performance-metric { min-width: 0; overflow-wrap: anywhere; }
 .performance-time-cards strong { display: block; font-size: 28px; }
+.performance-time-deadline { margin: 16px 0; padding: 12px 16px; border: 1px solid #e0eaf3; border-radius: 8px; }
+.performance-time-deadline.performance-return-warning { border-color: #f3cda6; }
 .performance-spent-summary{display:grid;grid-template-columns:minmax(0,2fr) auto 14px minmax(0,3fr);align-items:center;gap:8px}
 .performance-spent-summary>strong{white-space:nowrap;align-self:start}
 .performance-spent-equals{color:#627f9e;font-size:18px}
