@@ -143,6 +143,9 @@ class PerformanceDashboardTest < ActionController::TestCase
     assert_select '.performance-header p', text: /Open ticket time analysis/
     assert_select '.performance-header p', text: /Planned report/, count: 0
     assert_select 'h4', text: 'Effort Variance (Hours)'
+    assert_select '.performance-effort-variance strong', text: 'N/A'
+    assert_select '.performance-effort-variance-calculation', count: 0
+    assert_select '.performance-effort-variance a', text: '0 of 1 active tickets qualify'
     assert_select '.performance-time-deadline a', text: 'Unfinished at Deadline (0)'
     assert_select '.performance-time-deadline.performance-return-warning', count: 0
     assert_equal 1, @controller.instance_variable_get(:@time_report)[:sets]['time_sv_excluded'].size
@@ -161,6 +164,10 @@ class PerformanceDashboardTest < ActionController::TestCase
     date = Date.new(2026, 12, 10)
     Issue.stubs(:visible).returns(Issue.where(id: issue.id))
     Issue.any_instance.stubs(:visible_custom_field_values).returns([stub(custom_field: stub(id: 57), value: '1')])
+    Issue.any_instance.stubs(:start_date).returns(date - 7)
+    Issue.any_instance.stubs(:due_date).returns(date)
+    Issue.any_instance.stubs(:estimated_hours).returns(8.0)
+    TicketJourneyPerformanceTime.stubs(:hours_for).returns({ issue.id => [[date, 5.0]] })
     TicketJourneyPerformance.stubs(:snapshot).returns(
       { id: issue.id, owner_id: '1', status_name: 'In Progress', open: true, done: false,
         due: date, weight: 2.0, missing_weight: false, delivered_at: nil, started: true })
@@ -168,6 +175,14 @@ class PerformanceDashboardTest < ActionController::TestCase
       f: ['subject'], op: { subject: '~' }, v: { subject: [issue.subject] } }
     get :index, params: context
     assert_response :success
+    assert_select '.performance-effort-variance strong', text: '37.5%'
+    assert_select '.performance-effort-variance-calculation', text: '(8 h planned − 5 h logged) ÷ 8 h planned'
+    assert_select '.performance-effort-variance .performance-tip[title]', count: 1
+    assert_select '.performance-effort-variance a', text: '1 of 1 active tickets qualify' do |links|
+      query = Rack::Utils.parse_nested_query(URI.parse(links.first['href']).query)
+      assert_equal 'time_sv', query['metric']
+      assert_equal [issue.subject], query.dig('v', 'subject')
+    end
     assert_select '.performance-time-deadline.performance-return-warning a', text: 'Unfinished at Deadline (1)' do |links|
       query = Rack::Utils.parse_nested_query(URI.parse(links.first['href']).query)
       assert_equal 'time_unfinished_at_deadline', query['metric']

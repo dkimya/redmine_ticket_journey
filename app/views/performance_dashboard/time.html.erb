@@ -57,7 +57,22 @@
           <p><%= report[:time_unavailable] %> tickets lack time-view permission. Other visibility restrictions may yield partial hours.</p>
         </article>
         <article class="performance-metric <%= performance_time_state(report[:balance_percent], @estimate_allowance, inclusive: false) %>"><h4>Estimate Balance for Active Tickets</h4><strong><%= performance_time_hours(report[:balance]) %></strong><p><%= report[:balance_percent].nil? ? 'N/A' : "#{performance_number(report[:balance_percent])}%" %></p><p><%= report[:balance].nil? ? 'Unavailable' : (report[:balance].zero? ? 'At estimate' : (report[:balance].positive? ? 'Remaining Estimate' : 'Above Estimate')) %></p><p><%= performance_time_link("#{report[:sets]['time_balance'].size} comparable tickets", 'time_balance') %>; estimate <%= performance_time_hours(report[:balance_estimate]) %>, visible spent <%= performance_time_hours(report[:balance_spent]) %>. Overrun allowance: <%= performance_number(@estimate_allowance) %>%.</p></article>
-        <article class="performance-metric <%= performance_time_state(report[:sv], @sv_warning) %>"><h4>Effort Variance (Hours)</h4><strong><%= report[:sv].nil? ? 'N/A' : "#{performance_number(report[:sv])}%" %></strong><p><%= report[:sv].nil? ? 'No positive planned effort' : (report[:sv].zero? ? 'At planned time consumption' : (report[:sv].positive? ? 'Below planned time consumption' : 'Above planned time consumption')) %></p><p>Visible Actual Spent Time on Active Tickets: <%= performance_time_hours(report[:actual]) %><br>Planned Effort: <%= performance_time_hours(report[:planned]) %></p><p><%= performance_time_link("Effort variance calculated for #{report[:sets]['time_sv'].size} of #{report[:sets]['time_active'].size} active tickets", 'time_sv') %>. Warning threshold: <%= performance_number(@sv_warning) %>%.</p></article>
+        <article class="performance-metric performance-effort-variance <%= performance_time_state(report[:sv], @sv_warning) %>">
+          <h4>Effort Variance (Hours)</h4>
+          <strong><%= report[:sv].nil? ? 'N/A' : "#{performance_number(report[:sv])}%" %></strong>
+          <% if report[:sv].nil? %>
+            <p>No positive planned effort</p>
+          <% else %>
+            <% planned_hours = performance_time_hours(report[:planned]) %>
+            <p class="performance-effort-variance-calculation">(<%= planned_hours %> planned − <%= performance_time_hours(report[:actual]) %> logged) ÷ <%= planned_hours %> planned</p>
+            <p><%= report[:sv].zero? ? 'At planned time consumption' : (report[:sv].positive? ? 'Below planned time consumption' : 'Above planned time consumption') %></p>
+          <% end %>
+          <p>
+            <%= performance_time_link("#{report[:sets]['time_sv'].size} of #{report[:sets]['time_active'].size} active tickets qualify", 'time_sv') %>
+            <%= performance_tip('Both hour totals use the same qualifying tickets. A ticket must be open and active on the report date (excluding New, On-Hold and Ongoing). Its Start Date must be on or before the report date and its Due Date must be after its Start Date. It needs at least one scheduled working day, a positive PM Estimate and permission to view time entries in its project. Logged hours include visible entries through the report date. The percentage uses unrounded hours.') %>
+          </p>
+          <p>Warning threshold: <%= performance_number(@sv_warning) %>%.</p>
+        </article>
       </div>
       <% unfinished = report[:sets]['time_unfinished_at_deadline'].size %>
       <p class="performance-time-deadline <%= 'performance-return-warning' if unfinished.positive? %>">
