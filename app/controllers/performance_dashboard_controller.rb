@@ -405,13 +405,12 @@ class PerformanceDashboardController < ApplicationController
     @query.build_from_params(f: fields, op: operators, v: values) unless @ad_hoc_invalid
     @query.add_filter('status_id', '*') if fields.empty?
     @ad_hoc_invalid ||= !@query.valid?
-    @ad_hoc_ticket_tracker_filter = @performance_tab == 'tickets' && !@ad_hoc_invalid && @query.has_filter?('tracker_id')
     @ad_hoc_params = { ad_hoc: '1', rsd: @period_start&.iso8601 || '', red: @date.iso8601,
       **@query.as_params.slice(:f, :op, :v) }
   end
 
   def performance_tracker_scope(scope)
-    return scope if @ad_hoc_ticket_tracker_filter
+    return scope if @ad_hoc && @performance_tab == 'tickets'
 
     scope.joins(:tracker).where(trackers: { name: TicketJourneyPerformance::TRACKERS })
   end

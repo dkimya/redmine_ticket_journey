@@ -8,10 +8,10 @@ runs the Live Snapshot at To. A filled From runs the Periodic Report through To.
 Dates, applied filters, and owner/tester selections carry across sections.
 Additional Redmine IssueQuery filters intersect the corresponding report's
 visible ticket scope using native filter semantics. Status defaults to Any.
-An applied Tracker filter sets the tracker scope in Ad-Hoc Tickets, for both
-the Live Snapshot and the Periodic Report. When the filter is absent, Tickets
-uses the standard tracker list. The Tickets metrics still apply their own
-date, status, ownership and workload rules to matching tickets.
+Ad-Hoc Tickets includes all visible trackers by default in both the Live
+Snapshot and the Periodic Report. An applied Tracker filter narrows that scope.
+Standard dashboards retain their existing tracker scope. Tickets metrics apply
+their date, status, ownership and workload rules to matching tickets.
 The same filters apply to charts and drill-downs, including the independent
 Live Time logged-hours trend and the QA Task Feedback section. Detail column
 and grouping options affect only the displayed list.

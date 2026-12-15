@@ -57,10 +57,22 @@ class PerformanceDashboardTest < ActionController::TestCase
     assert_select 'form input[name="v[subject][]"][value="zz-ad-hoc-no-such-subject"]'
 
     issue.tracker.update!(name: 'Sprint')
+    get :index, params: report.merge(metric: 'open')
+    assert_response :success
+    assert_empty @controller.instance_variable_get(:@matching_issue_ids)
+
+    get :index, params: ad_hoc.merge(metric: 'open')
+    assert_response :success
+    assert_equal [issue.id], @controller.instance_variable_get(:@matching_issue_ids)
+
     sprint = ad_hoc.merge(f: ['tracker_id'], op: { tracker_id: '=' }, v: { tracker_id: [issue.tracker_id.to_s] })
     get :index, params: sprint.merge(metric: 'open')
     assert_response :success
     assert_equal [issue.id], @controller.instance_variable_get(:@matching_issue_ids)
+
+    get :index, params: sprint.merge(metric: 'open', op: { tracker_id: '!' })
+    assert_response :success
+    assert_empty @controller.instance_variable_get(:@matching_issue_ids)
   end
 
   test 'Ad-Hoc section links keep the date-driven mode and native issue filters' do
