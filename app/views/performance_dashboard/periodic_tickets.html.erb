@@ -8,10 +8,11 @@
 <div class="performance-page periodic-page">
   <%= render 'header', page_title: 'Periodic Performance — Tickets' %>
   <p class="periodic-provisional">Current owner, due date, priority, usable weight and status checks apply. Reopened tickets cannot count as delivered, including historical reports. <a href="#periodic-calculation-notes">Read calculation rules and coverage</a>.</p>
-  <p class="performance-context">Selected project and visible descendant projects · <%= @ad_hoc ? 'All visible trackers unless narrowed by the Tracker filter' : 'Bug, Feature, Change Request / Improvement, Task (Business Jobs)' %> · Current Archived, Ongoing and On-Hold excluded</p>
+  <p class="performance-context">Selected project and visible descendant projects · <%= @ad_hoc_tickets ? 'All visible trackers and statuses unless narrowed by your filters' : 'Bug, Feature, Change Request / Improvement, Task (Business Jobs) · Current Archived, Ongoing and On-Hold excluded' %></p>
   <% if @periodic_report %>
     <p><strong><%= @owner_label %></strong><% if @selected_owners.any? { |owner| !owner.active? } %> · Includes inactive owners from saved selections; picker lists active users only.<% end %></p>
     <% report = @periodic_report; summaries = report[:summaries] %>
+    <% if @ad_hoc_tickets %><p><%= periodic_ticket_link("Matching Tickets (#{summaries['matching'][:count]})", 'matching') %></p><% end %>
     <section class="performance-section periodic-summary">
       <h3><%= @selected_owners.size > 1 ? 'Owner Comparison and Team Results' : 'Plan / Actual Results' %></h3>
       <% if @selected_owners.size > 1 %>
@@ -129,8 +130,10 @@
     <% end %>
 
     <section class="performance-section periodic-data-quality"><h3>Data Quality and Scope</h3>
-      <% %w[extraordinary missing_weight missing_todo missing_assignment missing_due missing_completion excluded excluded_during_period archived_on_hold_period].each do |key| %><p><%= periodic_ticket_link("#{TicketJourneyPeriodicTickets::LABELS[key]}: #{summaries[key][:count]}", key) %></p><% end %>
-      <p>Missing To-Do, due dates and completion evidence remain visible for correction. Current status exclusions remove tickets from the package; in-period exclusions have a separate audit list. Expected = Completed + Debt after exclusions. Extraordinary changes can alter past reports. Missing weights retain ticket counts.</p>
+      <% audit_metrics = %w[extraordinary missing_weight missing_todo missing_assignment missing_due missing_completion excluded excluded_during_period archived_on_hold_period] %>
+      <% audit_metrics -= %w[excluded excluded_during_period] if @ad_hoc_tickets %>
+      <% audit_metrics.each do |key| %><p><%= periodic_ticket_link("#{TicketJourneyPeriodicTickets::LABELS[key]}: #{summaries[key][:count]}", key) %></p><% end %>
+      <p>Missing To-Do, due dates and completion evidence remain visible for correction. <% unless @ad_hoc_tickets %>Current status exclusions remove tickets from the package; in-period exclusions have a separate audit list. <% end %>Expected = Completed + Debt. Extraordinary changes can alter past reports. Missing weights retain ticket counts.</p>
     </section>
   <% else %>
     <p class="nodata">Select Ticket Owner(s), choose the report period, and click Apply.</p>

@@ -20,8 +20,8 @@ class TicketJourneyPerformance
     end
   end
 
-  def self.add_delivery_trend_row!(point, row)
-    return unless delivery_eligible?(row)
+  def self.add_delivery_trend_row!(point, row, include_all_statuses: false)
+    return unless delivery_eligible?(row, include_all_statuses: include_all_statuses)
 
     if row[:done] && row[:delivered_at].nil?
       point[:missing_completion] += 1
@@ -30,7 +30,7 @@ class TicketJourneyPerformance
       point[:delivered_count] += 1
       point[:delivered_weight] += row[:weight]
     end
-    return unless delivery_due?(row, point[:date])
+    return unless delivery_due?(row, point[:date], include_all_statuses: include_all_statuses)
 
     point[:due] += 1
     point[:due_weight] += row[:weight]
@@ -69,12 +69,12 @@ class TicketJourneyPerformance
     end
   end
 
-  def self.delivery_eligible?(row)
-    row && !DELIVERY_EXCLUDED_STATUSES.include?(row[:status_name].to_s.strip)
+  def self.delivery_eligible?(row, include_all_statuses: false)
+    row && (include_all_statuses || !DELIVERY_EXCLUDED_STATUSES.include?(row[:status_name].to_s.strip))
   end
 
-  def self.delivery_due?(row, date)
-    delivery_eligible?(row) && row[:due] && row[:due] <= date
+  def self.delivery_due?(row, date, include_all_statuses: false)
+    delivery_eligible?(row, include_all_statuses: include_all_statuses) && row[:due] && row[:due] <= date
   end
 
   def self.finish_delivery_trend!(points)
@@ -207,6 +207,7 @@ class TicketJourneyPerformance
   STOPPED = ['Pending'].freeze
   DELIVERY_EXCLUDED_STATUSES = ['Archived', 'Ongoing'].freeze
   DETAIL_LABELS = {
+    'matching' => 'Matching Tickets',
     'owner_changes' => 'Ticket Owner Changes During Trend Period',
     'open' => 'Total Open Tickets', 'not_overdue' => 'Not Overdue Open Tickets',
     'started' => 'Overdue - Already Started', 'untouched' => 'Overdue - Not Touched',
@@ -296,14 +297,14 @@ class TicketJourneyPerformance
     }
   end
 
-  def self.calculate(rows, date, _legacy_start_date = nil)
-    open = rows.select { |r| r[:open] && !OPEN_EXCLUDED_STATUSES.include?(r[:status_name].to_s.strip) }
+  def self.calculate(rows, date, _legacy_start_date = nil, include_all_statuses: false)
+    open = rows.select { |r| r[:open] && (include_all_statuses || !OPEN_EXCLUDED_STATUSES.include?(r[:status_name].to_s.strip)) }
     not_overdue, overdue = open.partition { |r| r[:due].nil? || r[:due] >= date }
     started, untouched = overdue.partition { |r| r[:started] }
     # Section 2 alone excludes these as-of statuses. Do not filter the input
     # rows globally: Ongoing still belongs to Section 1's open population.
-    delivery_rows = rows.select { |r| delivery_eligible?(r) }
-    due = delivery_rows.select { |r| delivery_due?(r, date) }
+    delivery_rows = include_all_statuses ? rows : rows.select { |r| delivery_eligible?(r) }
+    due = delivery_rows.select { |r| r[:due] && r[:due] <= date }
     done = due.select { |r| r[:done] }
     # Same three complete calendar months for both monthly metrics. The report
     # month is excluded; zero-delivery months still count in the denominator.
@@ -327,6 +328,7 @@ class TicketJourneyPerformance
     %w[open not_overdue started untouched].each do |group|
       sets["#{group}_missing_weight"] = sets.fetch(group).select { |row| missing_required_weight?(row) }
     end
+    sets['matching'] = rows if include_all_statuses
     {
       detail_sets: sets,
       groups: [open, not_overdue, started, untouched], due: due, done: done,
@@ -345,11 +347,11 @@ class TicketJourneyPerformance
     rows.sum { |row| row[:weight] }
   end
 
-  def self.report_month_delivery(rows, report, date)
+  def self.report_month_delivery(rows, report, date, include_all_statuses: false)
     first_day = date.beginning_of_month
     delivered = rows.select { |row| monthly_delivery?(row, first_day, date) }
     open = report[:detail_sets].fetch('open')
-    due_open = open.select { |row| delivery_due?(row, date) }
+    due_open = open.select { |row| delivery_due?(row, date, include_all_statuses: include_all_statuses) }
     {
       date: date, delivered_count: delivered.size, delivered_weight: weight(delivered),
       missing_completion: report[:missing_delivery],

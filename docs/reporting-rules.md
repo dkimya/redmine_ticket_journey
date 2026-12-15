@@ -10,8 +10,11 @@ Additional Redmine IssueQuery filters intersect the corresponding report's
 visible ticket scope using native filter semantics. Status defaults to Any.
 Ad-Hoc Tickets includes all visible trackers by default in both the Live
 Snapshot and the Periodic Report. An applied Tracker filter narrows that scope.
-Standard dashboards retain their existing tracker scope. Tickets metrics apply
-their date, status, ownership and workload rules to matching tickets.
+Status Any includes all visible statuses in both Ad-Hoc Tickets modes, including
+Archived, Ongoing and On-Hold. Explicit Status filters use current ticket values.
+The Matching Tickets link shows the filtered population. Open, due, expected and
+completed metrics still apply their date, workflow and workload rules. Standard
+dashboards retain their existing tracker and status scopes.
 The same filters apply to charts and drill-downs, including the independent
 Live Time logged-hours trend and the QA Task Feedback section. Detail column
 and grouping options affect only the displayed list.

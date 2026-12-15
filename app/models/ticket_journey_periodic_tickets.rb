@@ -4,6 +4,7 @@ class TicketJourneyPeriodicTickets
   EXCLUDED_STATUSES = ['Archived', 'Ongoing', 'On-Hold'].freeze
   HOTFIX_PRIORITY = 'Immediate/Hot Fix'.freeze
   LABELS = {
+    'matching' => 'Matching Tickets',
     'beginning' => 'Debt at RSD', 'planned' => 'Planned Assigned Tasks',
     'hotfix' => 'Assigned Hotfixes', 'expected' => 'Expected Total',
     'completed' => 'Completed from Expectation', 'other' => 'Other Done Tickets (Not Expected)',
@@ -171,9 +172,9 @@ class TicketJourneyPeriodicTickets
     [row[:due], first_day].max
   end
 
-  def self.calculate(rows, first_day, last_day, with_trends: true)
+  def self.calculate(rows, first_day, last_day, with_trends: true, include_all_statuses: false)
     rows = rows.uniq { |row| row[:id] }
-    excluded, eligible = rows.partition { |row| excluded?(row) }
+    excluded, eligible = rows.partition { |row| !include_all_statuses && excluded?(row) }
     eligible = eligible.map do |row|
       item = row.merge(category: category(row, first_day, last_day))
       item.merge(expected_on: item[:category] ? expected_date(item, first_day, last_day) : nil)
@@ -211,6 +212,7 @@ class TicketJourneyPeriodicTickets
       sets["unfinished_#{key}"] = debt.select { |row| row[:category] == key }
     end
     sets['actual_deviation'] = debt + other
+    sets['matching'] = rows if include_all_statuses
     { sets: sets, summaries: sets.transform_values { |items| summary(items) },
       trends: with_trends ? trend_dates(first_day, last_day).map { |day| trend_point(sets, day) } : [] }
   end

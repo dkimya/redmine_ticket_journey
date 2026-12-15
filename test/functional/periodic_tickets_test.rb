@@ -93,6 +93,35 @@ class PeriodicTicketsTest < ActionController::TestCase
     assert_equal [issue.id], @controller.instance_variable_get(:@matching_issue_ids)
   end
 
+  test 'Ad-Hoc status Any includes archived tickets without granting delivery credit' do
+    issue = prepare_scan(status_name: 'Archived', current_status_name: 'Archived', done: false,
+      current_done: false, delivered_at: nil)
+    issue.status.update!(name: 'Archived', is_closed: true)
+    owner = User.find(1)
+    Member.create!(project: @project, principal: owner, roles: [Role.find(1)]) unless Member.exists?(project_id: @project.id, user_id: owner.id)
+    params = context.merge(owner_id: owner.id.to_s)
+
+    get :index, params: params
+    assert_response :success
+    assert_empty @controller.instance_variable_get(:@periodic_report)[:sets]['expected']
+
+    ad_hoc = params.merge(ad_hoc: '1', f: ['status_id'], op: { status_id: '*' })
+    get :index, params: ad_hoc
+    assert_response :success
+    sets = @controller.instance_variable_get(:@periodic_report)[:sets]
+    assert_equal [issue.id], sets['expected'].pluck(:id)
+    assert_empty sets['completed']
+    assert_select 'a', text: 'Matching Tickets (1)'
+
+    get :index, params: ad_hoc.merge(metric: 'matching')
+    assert_response :success
+    assert_equal [issue.id], @controller.instance_variable_get(:@matching_issue_ids)
+
+    get :index, params: ad_hoc.merge(metric: 'matching', op: { status_id: '!' }, v: { status_id: [issue.status_id.to_s] })
+    assert_response :success
+    assert_empty @controller.instance_variable_get(:@matching_issue_ids)
+  end
+
   test 'drilldown preserves range metric grouping and trend context with exact contributors' do
     issue = prepare_scan
     get :index, params: context.merge(owner_id: '1', metric: 'trend_completed', trend_date: @last.iso8601, group_by: 'project')

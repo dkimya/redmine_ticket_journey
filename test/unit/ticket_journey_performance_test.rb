@@ -111,6 +111,25 @@ class TicketJourneyPerformanceTest < ActiveSupport::TestCase
     assert_equal [nil, nil, 0.0], points.map { |point| point[:weight_ratio] }
   end
 
+  test 'Ad-Hoc includes all statuses in matching and due counts while preserving open and done definitions' do
+    date = Date.new(2026, 12, 15)
+    point = TicketJourneyPerformance.delivery_trend_points(date).last
+    due = point[:date]
+    rows = [row(id: 1, status_name: 'On-Hold', due: due),
+      row(id: 2, status_name: 'Ongoing', due: due),
+      row(id: 3, status_name: 'Archived', open: false, due: due),
+      row(id: 4, status_name: 'Archived', open: false)]
+    report = TicketJourneyPerformance.calculate(rows, date, include_all_statuses: true)
+    assert_equal [1, 2, 3, 4], report[:detail_sets]['matching'].pluck(:id)
+    assert_equal [1, 2], report[:detail_sets]['open'].pluck(:id)
+    assert_equal [1, 2, 3], report[:detail_sets]['due'].pluck(:id)
+    assert_empty report[:detail_sets]['done']
+
+    rows.each { |ticket| TicketJourneyPerformance.add_delivery_trend_row!(point, ticket, include_all_statuses: true) }
+    assert_equal 3, point[:due]
+    assert_equal 0, point[:done]
+  end
+
   test 'mean targets require every selected owner and reject unusable values' do
     assert_equal 15.0, TicketJourneyPerformance.average_targets([10, 20])
     assert_equal 8.5, TicketJourneyPerformance.average_targets([8.5])

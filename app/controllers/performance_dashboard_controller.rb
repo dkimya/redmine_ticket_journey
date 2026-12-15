@@ -10,9 +10,11 @@ class PerformanceDashboardController < ApplicationController
     return render_404 unless %w[live periodic].include?(@dashboard_type)
     @performance_tab = params[:tab].presence || 'tickets'
     return render_404 unless %w[tickets returns time qa].include?(@performance_tab)
+    @ad_hoc_tickets = @ad_hoc && @performance_tab == 'tickets'
     prepare_ad_hoc_report if @ad_hoc
     return render_qa if @performance_tab == 'qa'
     @metric = params[:metric].presence
+    return render_404 if @metric == 'matching' && !@ad_hoc_tickets
     @periodic_tickets = @dashboard_type == 'periodic' && @performance_tab == 'tickets'
     @periodic_returns = @dashboard_type == 'periodic' && @performance_tab == 'returns'
     @periodic_time = @dashboard_type == 'periodic' && @performance_tab == 'time'
@@ -140,10 +142,10 @@ class PerformanceDashboardController < ApplicationController
                 history: history.fetch(issue.id, []), visible_values: visible_values,
                 owner_value: visible_values.find { |value| value.custom_field.id == 57 }&.value.to_s)
               if historical_row && requested_set.include?(historical_row[:owner_id])
-                TicketJourneyPerformance.add_delivery_trend_row!(point, historical_row)
+                TicketJourneyPerformance.add_delivery_trend_row!(point, historical_row, include_all_statuses: @ad_hoc_tickets)
                 if @leaderboard_points
                   owner_point = @leaderboard_points.fetch(historical_row[:owner_id])[point_index]
-                  TicketJourneyPerformance.add_delivery_trend_row!(owner_point, historical_row)
+                  TicketJourneyPerformance.add_delivery_trend_row!(owner_point, historical_row, include_all_statuses: @ad_hoc_tickets)
                 end
               end
             end
@@ -242,7 +244,7 @@ class PerformanceDashboardController < ApplicationController
     return render_owner_changes if @metric == 'owner_changes'
     return render_returns(rows) if @return_mode
     return render_time(rows) if @time_mode
-    @report = TicketJourneyPerformance.calculate(rows, @date)
+    @report = TicketJourneyPerformance.calculate(rows, @date, include_all_statuses: @ad_hoc_tickets)
     ActiveRecord::Associations::Preloader.new(records: @selected_owners, associations: :custom_values).call unless @metric
     @target_details = @metric ? [] : %w[count weight].map do |kind|
       values = @selected_owners.map { |owner| monthly_target(@settings["performance_#{kind}_field_id"], owner) }
@@ -260,13 +262,14 @@ class PerformanceDashboardController < ApplicationController
     rows_by_owner = rows.group_by { |row| row[:owner_id] } unless @metric
     @comparison = @metric ? [] : @selected_owners.map do |owner|
       owner_rows = rows_by_owner.fetch(owner.id.to_s, [])
-      report = TicketJourneyPerformance.calculate(owner_rows, @date)
+      report = TicketJourneyPerformance.calculate(owner_rows, @date, include_all_statuses: @ad_hoc_tickets)
       { owner: owner, report: report }
     end
     if @leaderboard_entries
       @leaderboard_entries.zip(@comparison).each do |entry, comparison|
         owner_rows = rows_by_owner.fetch(entry[:owner].id.to_s, [])
-        entry[:report_month] = TicketJourneyPerformance.report_month_delivery(owner_rows, comparison[:report], @date)
+        entry[:report_month] = TicketJourneyPerformance.report_month_delivery(owner_rows, comparison[:report], @date,
+          include_all_statuses: @ad_hoc_tickets)
       end
     end
     @comparison_sort = %w[owner open not_overdue started untouched open_weight not_overdue_weight started_weight untouched_weight stopped due_soon].include?(params[:comparison_sort]) ? params[:comparison_sort] : 'owner'
@@ -410,7 +413,7 @@ class PerformanceDashboardController < ApplicationController
   end
 
   def performance_tracker_scope(scope)
-    return scope if @ad_hoc && @performance_tab == 'tickets'
+    return scope if @ad_hoc_tickets
 
     scope.joins(:tracker).where(trackers: { name: TicketJourneyPerformance::TRACKERS })
   end
@@ -788,11 +791,14 @@ class PerformanceDashboardController < ApplicationController
     @selected_owner_ids = @selected_owners.map { |owner| owner.id.to_s }
     @owner_label = @selected_owners.map(&:name).join(', ')
     return render_periodic_time(rows) if @periodic_time
-    @periodic_report = TicketJourneyPeriodicTickets.calculate(rows, @period_start, @period_end, with_trends: !@periodic_returns)
+    @periodic_report = TicketJourneyPeriodicTickets.calculate(rows, @period_start, @period_end,
+      with_trends: !@periodic_returns, include_all_statuses: @ad_hoc_tickets)
     return render_periodic_returns(rows) if @periodic_returns
     unless @metric
       @periodic_owners = @selected_owners.map do |owner|
-        { owner: owner, report: TicketJourneyPeriodicTickets.calculate(rows.select { |row| row[:owner_id] == owner.id.to_s }, @period_start, @period_end) }
+        owner_rows = rows.select { |row| row[:owner_id] == owner.id.to_s }
+        { owner: owner, report: TicketJourneyPeriodicTickets.calculate(owner_rows, @period_start, @period_end,
+          include_all_statuses: @ad_hoc_tickets) }
       end
       return render :periodic_tickets
     end
