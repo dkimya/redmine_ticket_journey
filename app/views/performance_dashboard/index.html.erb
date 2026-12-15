@@ -10,7 +10,8 @@
   <% if @owner && !@owner.active? %>
     <p>Showing report for <strong><%= @owner.name %></strong> (inactive). The owner dropdown lists active users only.</p>
   <% end %>
-  <p class="performance-context">Selected project and all subprojects · Current Ticket Owners · Visible tickets only <%= performance_tip('Includes Bug, Change Request / Improvement, Feature, and Task (Business Jobs). User Story and other trackers are excluded provisionally. Current Ticket Owner is used for all dates, cards and trends; reassignment updates historical attribution. Status is reconstructed at the selected date; current due dates and weights are used. Missing status history falls back to current status. Owner-change history remains available in the audit.') %></p>
+  <% tracker_scope_note = @ad_hoc_ticket_tracker_filter ? 'Trackers match the applied Tracker filter.' : 'Includes Bug, Change Request / Improvement, Feature, and Task (Business Jobs).' %>
+  <p class="performance-context">Selected project and all subprojects · Current Ticket Owners · Visible tickets only <%= performance_tip("#{tracker_scope_note} Current Ticket Owner is used for all dates, cards and trends; reassignment updates historical attribution. Status is reconstructed at the selected date; current due dates and weights are used. Missing status history falls back to current status. Owner-change history remains available in the audit.") %></p>
   <% if @report %>
     <%= render 'comparison' %>
     <%= render 'leaderboard', entries: @leaderboard_entries if @leaderboard_entries %>

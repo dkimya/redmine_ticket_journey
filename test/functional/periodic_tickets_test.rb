@@ -68,6 +68,26 @@ class PeriodicTicketsTest < ActionController::TestCase
     assert_equal 1, summary['completed'][:count]
   end
 
+  test 'Ad-Hoc Tracker filter includes Sprint in periodic ticket totals and drill-downs' do
+    issue = prepare_scan(tracker_name: 'Sprint')
+    owner = User.find(1)
+    Member.create!(project: @project, principal: owner, roles: [Role.find(1)]) unless Member.exists?(project_id: @project.id, user_id: owner.id)
+    params = context.merge(owner_id: owner.id.to_s, ad_hoc: '1')
+    get :index, params: params
+    assert_response :success
+    assert_empty @controller.instance_variable_get(:@periodic_report)[:sets]['expected']
+
+    filter = { f: ['tracker_id'], op: { tracker_id: '=' }, v: { tracker_id: [issue.tracker_id.to_s] } }
+    get :index, params: params.merge(filter)
+    assert_response :success
+    assert_select '.performance-context', text: /Trackers match the applied Tracker filter/
+    assert_equal [issue.id], @controller.instance_variable_get(:@periodic_report)[:sets]['expected'].pluck(:id)
+
+    get :index, params: params.merge(filter, metric: 'expected')
+    assert_response :success
+    assert_equal [issue.id], @controller.instance_variable_get(:@matching_issue_ids)
+  end
+
   test 'drilldown preserves range metric grouping and trend context with exact contributors' do
     issue = prepare_scan
     get :index, params: context.merge(owner_id: '1', metric: 'trend_completed', trend_date: @last.iso8601, group_by: 'project')
@@ -171,9 +191,9 @@ class PeriodicTicketsTest < ActionController::TestCase
     { project_id: @project.identifier, dashboard_type: 'periodic', rsd: @first.iso8601, red: @last.iso8601 }
   end
 
-  def prepare_scan(**overrides)
+  def prepare_scan(tracker_name: 'Bug', **overrides)
     issue = Issue.find(1)
-    issue.tracker.update!(name: 'Bug')
+    issue.tracker.update!(name: tracker_name)
     Issue.stubs(:visible).returns(Issue.where(id: issue.id))
     TicketJourneyPerformance.stubs(:batch_field_values).returns({ issue.id => [
       TicketJourneyPerformance::FieldValue.new(stub(id: 57), '1')
@@ -183,7 +203,7 @@ class PeriodicTicketsTest < ActionController::TestCase
       beginning_open: false, closed_before: false, hotfix: false, assigned_on: @first,
       done: true, delivered_at: @first + 3, status_name: 'Done / Closed', current_open: false,
       weight: 8.0, missing_weight: false, project_id: issue.project_id, project_name: issue.project.name,
-      tracker_name: 'Bug', subject: issue.subject }.merge(overrides))
+      tracker_name: tracker_name, subject: issue.subject }.merge(overrides))
     issue
   end
 end

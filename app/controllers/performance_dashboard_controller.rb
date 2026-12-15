@@ -70,8 +70,7 @@ class PerformanceDashboardController < ApplicationController
     @settings = Setting.plugin_redmine_ticket_journey
     @delivery_target = TicketJourney::PerformanceSettings.delivery_target(@settings)
     statuses = IssueStatus.all.index_by { |s| s.id.to_s }
-    issues = Issue.visible(User.current).where(project_id: performance_project_ids)
-                  .joins(:tracker).where(trackers: { name: TicketJourneyPerformance::TRACKERS })
+    issues = performance_tracker_scope(Issue.visible(User.current).where(project_id: performance_project_ids))
                   .where('issues.created_on <= ?', @date.in_time_zone.end_of_day)
                   .select(Issue.column_names.reject { |name| name == 'description' }.map { |name| "issues.#{name}" })
                   .preload(:project, :tracker)
@@ -406,8 +405,15 @@ class PerformanceDashboardController < ApplicationController
     @query.build_from_params(f: fields, op: operators, v: values) unless @ad_hoc_invalid
     @query.add_filter('status_id', '*') if fields.empty?
     @ad_hoc_invalid ||= !@query.valid?
+    @ad_hoc_ticket_tracker_filter = @performance_tab == 'tickets' && !@ad_hoc_invalid && @query.has_filter?('tracker_id')
     @ad_hoc_params = { ad_hoc: '1', rsd: @period_start&.iso8601 || '', red: @date.iso8601,
       **@query.as_params.slice(:f, :op, :v) }
+  end
+
+  def performance_tracker_scope(scope)
+    return scope if @ad_hoc_ticket_tracker_filter
+
+    scope.joins(:tracker).where(trackers: { name: TicketJourneyPerformance::TRACKERS })
   end
 
   def apply_ad_hoc_query(scope)
@@ -656,8 +662,7 @@ class PerformanceDashboardController < ApplicationController
     end
     selected = requested_owners.to_set
     statuses = IssueStatus.all.index_by { |status| status.id.to_s }
-    scope = Issue.visible(User.current).where(project_id: performance_project_ids)
-      .joins(:tracker).where(trackers: { name: TicketJourneyPerformance::TRACKERS })
+    scope = performance_tracker_scope(Issue.visible(User.current).where(project_id: performance_project_ids))
       .where('issues.created_on <= ?', @period_end.in_time_zone.end_of_day)
       .select(Issue.column_names.reject { |name| name == 'description' }.map { |name| "issues.#{name}" })
       .preload(:project, :tracker, :priority)
