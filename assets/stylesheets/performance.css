@@ -569,6 +569,13 @@
 .performance-time-measures dd strong { font-size: 20px; }
 .performance-time-measures dd .performance-variance-value { font-size: 24px; }
 .performance-time-deadline.performance-return-negative .performance-variance-value { color: #b42336; }
+.performance-management-legend { margin: 16px 0; }
+.performance-management-legend caption { margin-bottom: 8px; text-align: left; font-weight: 700; }
+.performance-management-legend table.list :is(th, td) { text-align: left; }
+.performance-management-legend .performance-assessment { display: inline-block; padding: 2px 8px; border-radius: 12px; font-weight: 600; }
+.performance-assessment.performance-return-positive { color: #17653c; }
+.performance-assessment.performance-return-warning { color: #985000; }
+.performance-assessment.performance-return-negative { color: #b42336; }
 .performance-planned-effort { margin: 0 0 16px; }
 .performance-spent-summary{display:grid;grid-template-columns:minmax(0,2fr) auto 14px minmax(0,3fr);align-items:center;gap:8px}
 .performance-spent-summary>strong{white-space:nowrap;align-self:start}

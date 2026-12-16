@@ -37,8 +37,9 @@
       <p>No positive planned effort</p>
     <% else %>
       <p class="performance-effort-variance-calculation">[(<%= planned_hours %> planned − <%= actual_hours %> logged) ÷ <%= planned_hours %> planned] × 100</p>
-      <p><%= report[:sv].zero? ? 'At planned effort' : (report[:sv].positive? ? 'Below planned effort' : 'Above planned effort') %>. Warning threshold <%= performance_number(@sv_warning) %>%.</p>
+      <p><%= report[:sv].zero? ? 'At planned effort' : (report[:sv].positive? ? 'Below planned effort' : 'Above planned effort') %>.</p>
     <% end %>
+    <p>Red cutoff: <%= '−' if @sv_warning.positive? %><%= performance_number(@sv_warning) %>%</p>
     <% if owner %>
       <p>Actual time includes hours booked by the current Ticket Owners on their own tickets.</p>
     <% else %>

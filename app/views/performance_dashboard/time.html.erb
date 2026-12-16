@@ -72,6 +72,19 @@
       </div>
       <% if @revised_live_time %>
         <%= render 'time_performance', report: report %>
+        <div class="performance-management-legend autoscroll">
+          <table class="list" aria-describedby="performance-management-legend-note">
+            <caption>Management interpretation</caption>
+            <thead><tr><th scope="col">Effort variance</th><th scope="col">Actual progress</th><th scope="col">Management assessment</th></tr></thead>
+            <tbody>
+              <tr><td>Positive</td><td>On track</td><td><span class="performance-assessment performance-return-positive">Efficient performance</span></td></tr>
+              <tr><td>Positive</td><td>Behind schedule</td><td><span class="performance-assessment performance-return-warning">Possible insufficient progress</span></td></tr>
+              <tr><td>Negative</td><td>On track</td><td><span class="performance-assessment performance-return-warning">Effort overconsumption</span></td></tr>
+              <tr><td>Negative</td><td>Behind schedule</td><td><span class="performance-assessment performance-return-negative">Effort and delivery risk</span></td></tr>
+            </tbody>
+          </table>
+          <p id="performance-management-legend-note">Use actual delivery progress alongside the ticket or owner effort variance to interpret the result.</p>
+        </div>
       <% else %>
       <div class="performance-time-variance-grid">
         <%= render 'effort_variance', report: report %>

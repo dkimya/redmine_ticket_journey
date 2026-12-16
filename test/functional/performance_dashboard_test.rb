@@ -162,8 +162,11 @@ class PerformanceDashboardTest < ActionController::TestCase
     assert_select '.performance-header p', text: /Planned report/, count: 0
     assert_select '.performance-time-performance h4', text: 'Within deadline', count: 2
     assert_select '.performance-time-performance h4', text: 'Overdue', count: 2
+    assert_select '.performance-management-legend caption', text: 'Management interpretation', count: 1
+    assert_select '.performance-management-legend tbody tr', count: 4
     assert_select '.performance-effort-variance dt', text: 'Ticket Effort Variance %'
     assert_select '.performance-owner-time .performance-effort-variance dt', text: 'Owner Effort Variance %'
+    assert_select '.performance-time-performance .performance-effort-variance p', text: 'Red cutoff: −10%', count: 2
     assert_select 'h4', text: 'Time Difference'
     assert_select '.performance-effort-variance strong', text: 'N/A'
     assert_select '.performance-effort-variance-calculation', count: 0
