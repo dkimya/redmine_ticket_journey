@@ -160,13 +160,16 @@ class PerformanceDashboardTest < ActionController::TestCase
     assert_select '.performance-owner-change-note', count: 1
     assert_select '.performance-header p', text: /Open ticket time analysis/
     assert_select '.performance-header p', text: /Planned report/, count: 0
-    assert_select 'h4', text: 'Within Deadline — Time-Based Schedule Variance %'
-    assert_select 'h4', text: 'Owner Schedule Variance %'
+    assert_select '.performance-time-performance h4', text: 'Within deadline', count: 2
+    assert_select '.performance-time-performance h4', text: 'Overdue', count: 2
+    assert_select '.performance-effort-variance dt', text: 'Ticket Effort Variance %'
+    assert_select '.performance-owner-time .performance-effort-variance dt', text: 'Owner Effort Variance %'
     assert_select 'h4', text: 'Time Difference'
     assert_select '.performance-effort-variance strong', text: 'N/A'
     assert_select '.performance-effort-variance-calculation', count: 0
     assert_select '.performance-effort-variance a', text: '0 of 1 active tickets qualify'
-    assert_select '.performance-time-deadline a', text: '0 of 1 active tickets overdue'
+    assert_select '.performance-time-deadline a', text: '0 of 1 active tickets overdue', count: 2
+    assert_select '.performance-time-deadline dt', text: 'Delivery status', count: 2
     assert_select '.performance-time-deadline.performance-return-negative', count: 0
     assert_equal 1, @controller.instance_variable_get(:@time_report)[:sets]['time_sv_excluded'].size
     TicketJourneyPerformanceTime.expects(:add_productivity!).never
@@ -232,6 +235,19 @@ class PerformanceDashboardTest < ActionController::TestCase
     assert_select '.performance-time-details tbody tr', count: 1
     assert_select '.performance-time-details th', text: 'Days overdue'
     assert_select '.performance-time-details td', text: '1'
+
+    live = { project_id: @project.identifier, owner_id: '1', tab: 'time' }
+    get :index, params: live.merge(as_of: (date - 1).iso8601)
+    assert_response :success
+    assert_select '.performance-planned-effort summary', text: 'How planned effort was calculated', count: 2
+    assert_select '.performance-planned-effort p', text: /1 ticket · 8 h total PM estimate/
+    assert_select '.performance-planned-effort a', text: 'View per-ticket calculation', count: 2
+
+    get :index, params: live.merge(as_of: date.iso8601)
+    assert_response :success
+    assert_select '.performance-time-deadline.performance-return-negative a', text: '1 of 1 active tickets overdue', count: 2
+    assert_select '.performance-time-deadline .performance-variance-value', text: 'Deadline missed', count: 2
+    assert_select '.performance-time-deadline p', text: /Oldest 0 days/
   end
 
   test 'Tickets trend uses current owner at each month end and skips trend work on drill down' do

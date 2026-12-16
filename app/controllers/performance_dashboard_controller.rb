@@ -1083,7 +1083,7 @@ class PerformanceDashboardController < ApplicationController
 
     @detail_title = TicketJourneyPerformanceTime::LABELS.fetch(@metric)
     if @revised_live_time && @metric == 'time_sv'
-      @detail_title = 'Time-Based Schedule Variance Contributors'
+      @detail_title = 'Effort Variance Contributors'
     elsif @revised_live_time && @metric == 'time_balance'
       @detail_title = 'Time Difference Contributors'
     end

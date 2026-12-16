@@ -13,7 +13,7 @@
     <% if @selected_owners.any? { |owner| !owner.active? } %><p>Includes inactive owners retained by this report link. The picker lists active users only.</p><% end %>
     <% if @selected_owners.size > 1 %>
       <details class="performance-comparison" open><summary>Developer Comparison — Time</summary><div class="autoscroll"><table class="list">
-        <% variance_label = @revised_live_time ? 'Time-Based Schedule Variance %' : 'Ticket Effort Variance (%)' %>
+        <% variance_label = @revised_live_time ? 'Ticket Effort Variance %' : 'Ticket Effort Variance (%)' %>
         <thead><tr><th><%= performance_time_heading('Ticket Owner', 'owner') %></th><th><%= performance_time_heading('Open Tickets', 'open') %></th><th><%= performance_time_heading('PM Estimate', 'estimate') %></th><th><%= performance_time_heading('Visible Logged Time on Open Tickets', 'spent') %></th><th>Qualifying Active Tickets <%= performance_tip('Eligible active tickets are within deadline and have usable estimates and schedules and visible time.') %></th><th><%= performance_time_heading(variance_label, 'sv') %> <%= performance_tip('Variance = (planned effort − visible actual time) / planned effort × 100, using the same qualifying tickets and all contributors. The team percentage uses combined hours.') %></th></tr></thead>
         <tbody><% @time_comparison.each do |entry| %><% owner = entry[:owner]; own = entry[:report] %>
           <tr><th><%= owner.name %></th><td><%= performance_time_link(own[:open], 'time_open', [owner.id.to_s]) %></td><td><%= performance_time_hours(own[:estimate]) %></td><td><%= performance_time_hours(own[:open_spent]) %></td><td><%= performance_time_link(own[:sets]['time_sv'].size, 'time_sv', [owner.id.to_s]) %></td><td><%= own[:sv].nil? ? 'N/A' : "#{performance_number(own[:sv])}%" %></td></tr>
@@ -70,6 +70,9 @@
         <article class="performance-metric <%= performance_time_state(report[:balance_percent], @estimate_allowance, inclusive: false) %>"><h4>Estimate Balance for Active Tickets</h4><strong><%= performance_time_hours(report[:balance]) %></strong><p><%= report[:balance_percent].nil? ? 'N/A' : "#{performance_number(report[:balance_percent])}%" %></p><p><%= report[:balance].nil? ? 'Unavailable' : (report[:balance].zero? ? 'At estimate' : (report[:balance].positive? ? 'Remaining Estimate' : 'Above Estimate')) %></p><p><%= performance_time_link("#{report[:sets]['time_balance'].size} comparable tickets", 'time_balance') %>; estimate <%= performance_time_hours(report[:balance_estimate]) %>, visible spent <%= performance_time_hours(report[:balance_spent]) %>. Overrun allowance: <%= performance_number(@estimate_allowance) %>%.</p></article>
         <% end %>
       </div>
+      <% if @revised_live_time %>
+        <%= render 'time_performance', report: report %>
+      <% else %>
       <div class="performance-time-variance-grid">
         <%= render 'effort_variance', report: report %>
         <% overdue = report[:sets]['time_overdue']; active_count = report[:sets]['time_active'].size %>
@@ -78,26 +81,17 @@
           <strong><%= performance_time_link("#{overdue.size} of #{active_count} active tickets overdue", 'time_overdue') %></strong>
           <p><%= report[:overdue_percent].nil? ? 'N/A' : "#{performance_number(report[:overdue_percent])}% of active tickets" %>.<% if overdue.any? %> Deadline missed.<% end %></p>
           <p>Usable PM estimates on overdue tickets: <%= performance_time_hours(report[:overdue_estimate]) %><br>Visible logged time on overdue tickets: <%= performance_time_hours(report[:overdue_spent]) %></p>
-          <% if @revised_live_time %>
-            <% if overdue.any? %>
-              <% started = overdue.count { |row| row[:started] }; days = overdue.map { |row| (@date - row[:due]).to_i } %>
-              <p><%= started %> started · <%= overdue.size - started %> without recorded In Progress evidence · Oldest <%= days.max %> days · Average <%= performance_number(days.sum.to_f / days.size) %> days</p>
-              <p>Time Difference: <%= performance_time_hours(report[:overdue_difference]) %> across <%= report[:overdue_comparable] %> comparable overdue tickets.</p>
-            <% end %>
-            <p><%= performance_time_link("Missing Due Date (#{report[:sets]['time_missing_due'].size})", 'time_missing_due') %>. The overdue rate uses all active tickets.</p>
-            <p>A ticket due on a past As of Date is 0 days overdue if it was still active at day-end. Tickets due today have until the end of today to close.</p>
-          <% else %>
-            <p><%= performance_time_link("Due on report date (#{report[:sets]['time_due_today'].size})", 'time_due_today') %> · <%= performance_time_link("Missing Due Date (#{report[:sets]['time_missing_due'].size})", 'time_missing_due') %></p>
-            <p>Overdue means the ticket was active and its Due Date was before the report date.</p>
-          <% end %>
+          <p><%= performance_time_link("Due on report date (#{report[:sets]['time_due_today'].size})", 'time_due_today') %> · <%= performance_time_link("Missing Due Date (#{report[:sets]['time_missing_due'].size})", 'time_missing_due') %></p>
+          <p>Overdue means the ticket was active and its Due Date was before the report date.</p>
         </article>
       </div>
+      <% end %>
       <% sv_rows = report[:sets]['time_sv']; bars = [['PM Estimate for Active Tickets', sv_rows.sum { |row| row[:estimate] }, '#008fff'], ['Planned Effort (by report date)', report[:planned], '#009e73'], ['Visible Spent Time on Active Tickets', report[:actual], { 'performance-return-unavailable' => '#778899', 'performance-return-positive' => '#48bd82', 'performance-return-warning' => '#d98b16', 'performance-return-negative' => '#d64b4b' }.fetch(performance_time_state(report[:sv], @sv_warning))]]; bars = [bars[2], bars[1], bars[0]]; maximum = [bars.map { |bar| bar[1] }.max, 1].max %>
       <div class="performance-time-bars" role="img" aria-label="Estimate, planned effort and visible spent hours for variance contributors">
-        <h4>Comparable Hours — <%= @revised_live_time ? 'Schedule Variance Contributors' : 'Active Tickets (Effort Variance Contributors)' %></h4>
+        <h4>Comparable Hours — <%= @revised_live_time ? 'Ticket Effort Variance Contributors' : 'Active Tickets (Effort Variance Contributors)' %></h4>
         <% bars.each do |label, value, color| %><div class="performance-time-bar-row"><span><%= label %></span><div><span style="width:<%= value * 100.0 / maximum %>%;background:<%= color %>"></span></div><strong><%= performance_time_hours(value) %></strong></div><% end %>
       </div>
-      <p><%= performance_time_link("#{report[:sets]['time_sv_excluded'].size} tickets to review for #{@revised_live_time ? 'schedule variance' : 'effort variance'} eligibility", 'time_sv_excluded') %> · <%= performance_time_link("#{report[:sets]['time_estimate_excluded'].size} without usable PM estimates", 'time_estimate_excluded') %>.</p>
+      <p><%= performance_time_link("#{report[:sets]['time_sv_excluded'].size} tickets to review for effort variance eligibility", 'time_sv_excluded') %> · <%= performance_time_link("#{report[:sets]['time_estimate_excluded'].size} without usable PM estimates", 'time_estimate_excluded') %>.</p>
       <% if @revised_live_time %>
         <details><summary>Data quality and early logged time</summary>
           <% review = report[:sets]['time_sv_excluded']; future = report[:sets]['time_future_start'] %>

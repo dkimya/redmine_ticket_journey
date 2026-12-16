@@ -561,9 +561,15 @@
 .performance-time-cost-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .performance-time-variance-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin: 16px 0; }
 .performance-time-variance-grid strong { font-size: 24px; }
-.performance-planned-effort { display: grid; grid-template-columns: minmax(0, 1fr) 16px minmax(0, auto); align-items: center; gap: 8px; margin: 10px 0; }
-.performance-planned-effort .performance-spent-brace { align-self: stretch; height: 100%; }
-.performance-planned-effort p { margin: 0; }
+.performance-time-performance .performance-metric h4 { min-height: 0; margin: 0 0 8px; }
+.performance-time-performance-count { margin: 0 0 16px; }
+.performance-time-measures { margin: 12px 0; }
+.performance-time-measures dt { font-weight: 600; }
+.performance-time-measures dd { margin: 4px 0 12px; }
+.performance-time-measures dd strong { font-size: 20px; }
+.performance-time-measures dd .performance-variance-value { font-size: 24px; }
+.performance-time-deadline.performance-return-negative .performance-variance-value { color: #b42336; }
+.performance-planned-effort { margin: 0 0 16px; }
 .performance-spent-summary{display:grid;grid-template-columns:minmax(0,2fr) auto 14px minmax(0,3fr);align-items:center;gap:8px}
 .performance-spent-summary>strong{white-space:nowrap;align-self:start}
 .performance-spent-equals{color:#627f9e;font-size:18px}

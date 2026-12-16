@@ -1,8 +1,8 @@
 <details class="performance-section performance-owner-time">
-  <summary><strong><%= @revised_live_time ? 'Ticket Owner Time — Time Difference and Schedule Variance' : 'Ticket Owner Time — Estimation, Spent Time & Effort Variance' %></strong></summary>
+  <summary><strong><%= @revised_live_time ? 'Ticket Owner Time — Time Difference and Effort Variance' : 'Ticket Owner Time — Estimation, Spent Time & Effort Variance' %></strong></summary>
   <p>Only time booked by each ticket's current Ticket Owner on their own scoped tickets, through <%= format_date(@date) %>. Other contributors and time the selected users booked on other owners' tickets are excluded. This is not all personal logged time.</p>
   <p>Owner estimate = current PM estimate × <strong><%= performance_number(@live_owner_share) %>%</strong> (configurable in plugin settings). Active-ticket comparisons use the same eligibility rules as Area 3.</p>
-  <div class="performance-time-cards">
+  <div class="performance-time-cards <%= 'performance-time-cost-cards' if @revised_live_time %>">
     <article class="performance-metric"><h4>PM Estimate Share for Active Ticket Owners</h4><strong><%= performance_time_hours(report[:estimate]) %></strong><p><%= report[:sets]['time_active'].size - report[:sets]['time_estimate_excluded'].size %> of <%= report[:sets]['time_active'].size %> active tickets have usable estimates.</p></article>
     <% if @revised_live_time %>
       <article class="performance-metric">
@@ -32,8 +32,9 @@
     <% else %>
       <article class="performance-metric <%= performance_time_state(report[:balance_percent], @estimate_allowance, inclusive: false) %>"><h4>Owner Estimate Balance — Active Tickets</h4><strong><%= performance_time_hours(report[:balance]) %></strong><p><%= report[:balance_percent].nil? ? 'N/A' : "#{performance_number(report[:balance_percent])}%" %></p><p>Owner estimate share minus visible owner spent time.</p><p><%= report[:sets]['time_balance'].size %> comparable tickets; owner estimate <%= performance_time_hours(report[:balance_estimate]) %>, owner spent <%= performance_time_hours(report[:balance_spent]) %>.</p></article>
     <% end %>
-    <%= render 'effort_variance', report: report, owner_share: @live_owner_share %>
+    <%= render 'effort_variance', report: report, owner_share: @live_owner_share unless @revised_live_time %>
   </div>
+  <%= render 'time_performance', report: report, owner: true if @revised_live_time %>
   <% bars = [['Visible Owner Spent Time on Active Tickets', report[:actual], '#48bd82'], ['Planned Owner Effort (by report date)', report[:planned], '#009e73'], ['PM Estimate Share for Active Ticket Owners', report[:sets]['time_sv'].sum { |row| row[:estimate] }, '#008fff']]; maximum = [bars.map { |bar| bar[1] }.max, 1].max %>
   <div class="performance-time-bars">
     <h4>Comparable Owner Hours — Effort Variance Contributors</h4>

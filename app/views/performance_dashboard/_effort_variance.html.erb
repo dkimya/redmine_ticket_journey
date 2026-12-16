@@ -1,10 +1,6 @@
 <% owner_share = local_assigns[:owner_share] %>
 <article class="performance-metric performance-effort-variance <%= 'performance-owner-effort-variance' if owner_share %> <%= performance_time_state(report[:sv], @sv_warning) %>">
-  <% if @revised_live_time %>
-    <h4><%= owner_share ? 'Owner Schedule Variance %' : 'Within Deadline — Time-Based Schedule Variance %' %></h4>
-  <% else %>
-    <h4><%= owner_share ? 'Owner Effort Variance (%)' : 'Ticket Effort Variance (%)' %></h4>
-  <% end %>
+  <h4><%= owner_share ? 'Owner Effort Variance (%)' : 'Ticket Effort Variance (%)' %></h4>
   <strong><%= report[:sv].nil? ? 'N/A' : "#{performance_number(report[:sv])}%" %></strong>
   <% planned_hours = performance_time_hours(report[:planned]) %>
   <% if owner_share %>
@@ -19,27 +15,11 @@
   <% coverage = "#{report[:sets]['time_sv'].size} of #{report[:sets]['time_active'].size} active tickets qualify" %>
   <p>
     <% if owner_share %>
-      <%= @revised_live_time ? performance_time_link(coverage, 'time_sv') : coverage %>. Logged hours are booked by the current Ticket Owners on their own tickets.
+      <%= coverage %>. Logged hours are booked by the current Ticket Owners on their own tickets.
     <% else %>
       <%= performance_time_link(coverage, 'time_sv') %>
-      <% deadline_rule = @revised_live_time ? 'The ticket must still be within its deadline at the cutoff. Tickets due today can still be closed today.' : 'Due Date must be on or after the report date.' %>
-      <%= performance_tip("Both hour totals use the same qualifying active tickets. Start Date must be on or before the report date, and Due Date must be after Start Date. #{deadline_rule} The schedule needs at least one working day, a positive PM Estimate, and permission to see time entries. All contributors’ visible logged hours through the report date are included. The percentage measures time consumption using unrounded hours.") %>
+      <%= performance_tip('Both hour totals use the same qualifying active tickets. Start Date must be on or before the report date, and Due Date must be after Start Date and on or after the report date. The schedule needs at least one working day, a positive PM Estimate, and permission to see time entries. All contributors’ visible logged hours through the report date are included. The percentage measures time consumption using unrounded hours.') %>
     <% end %>
   </p>
   <p>Warning threshold: <%= performance_number(@sv_warning) %>%.</p>
-  <% if @revised_live_time && !owner_share && report[:sets]['time_sv'].any? %>
-    <p>PM estimate for qualifying tickets <%= performance_time_hours(report[:sets]['time_sv'].sum { |row| row[:estimate] }) %>.</p>
-    <details><summary>How planned effort was calculated</summary>
-      <div class="performance-planned-effort">
-        <dl class="performance-spent-breakdown">
-          <% report[:sets]['time_sv'].group_by { |row| [row[:estimate], row[:schedule_elapsed]] }.each do |(estimate, elapsed), tickets| %>
-            <div><dt><%= tickets.size %> × <%= performance_time_hours(estimate) %> estimate × <%= performance_number(elapsed * 100) %>% elapsed</dt><dd><%= performance_time_hours(tickets.sum { |row| row[:planned] }) %></dd></div>
-          <% end %>
-        </dl>
-        <svg class="performance-spent-brace" viewBox="0 0 16 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path d="M1 1 C11 1 11 8 11 18 L11 38 C11 46 14 50 15 50 C14 50 11 54 11 62 L11 82 C11 92 11 99 1 99" fill="none" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke" /></svg>
-        <p><strong><%= planned_hours %></strong><br>Total planned effort</p>
-      </div>
-      <p><%= performance_time_link('View per-ticket calculation', 'time_sv') %></p>
-    </details>
-  <% end %>
 </article>
