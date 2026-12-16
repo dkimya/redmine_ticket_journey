@@ -12,6 +12,9 @@
   <% if @periodic_report %>
     <p><strong><%= @owner_label %></strong><% if @selected_owners.any? { |owner| !owner.active? } %> · Includes inactive owners from saved selections; picker lists active users only.<% end %></p>
     <% report = @periodic_report; summaries = report[:summaries] %>
+    <% if summaries['deadline_missed'] %>
+      <p><%= periodic_ticket_link("Overdue at Report End Date (#{summaries['deadline_missed'][:count]})", 'deadline_missed') %>. Tickets due today have until the end of today to close. A ticket still open on its due date at a past Report End Date counts as 0 days overdue.</p>
+    <% end %>
     <% if @ad_hoc_tickets %><p><%= periodic_ticket_link("Matching Tickets (#{summaries['matching'][:count]})", 'matching') %></p><% end %>
     <section class="performance-section periodic-summary">
       <h3><%= @selected_owners.size > 1 ? 'Owner Comparison and Team Results' : 'Plan / Actual Results' %></h3>

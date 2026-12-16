@@ -15,6 +15,7 @@ class PerformanceDashboardController < ApplicationController
     return render_qa if @performance_tab == 'qa'
     @metric = params[:metric].presence
     return render_404 if @metric == 'matching' && !@ad_hoc_tickets
+    return render_404 if @metric == 'deadline_missed' && (@ad_hoc || @dashboard_type != 'periodic' || @performance_tab != 'tickets')
     @periodic_tickets = @dashboard_type == 'periodic' && @performance_tab == 'tickets'
     @periodic_returns = @dashboard_type == 'periodic' && @performance_tab == 'returns'
     @periodic_time = @dashboard_type == 'periodic' && @performance_tab == 'time'
@@ -81,7 +82,7 @@ class PerformanceDashboardController < ApplicationController
     candidates = candidate_issues(issues, requested_owners)
     owner_ids = discover_owner_ids(@metric ? candidates : issues)
     candidates = apply_ad_hoc_query(candidates)
-    issues = TicketJourneyPerformance.metric_scope(candidates, @metric, @date)
+    issues = TicketJourneyPerformance.metric_scope(candidates, @metric, @date, end_of_day: !@ad_hoc)
     # Respect field visibility as well as issue visibility. Hidden owner data must
     # not become available through dashboard filtering or aggregates.
     rows = []
@@ -120,7 +121,9 @@ class PerformanceDashboardController < ApplicationController
         field_values = TicketJourneyPerformance.batch_field_values(batch, field_ids: @return_mode ? [57, 66, 70] : [57, 70])
         if @time_mode && @metric != 'owner_changes'
           time_entries = TicketJourneyPerformanceTime.hours_for(batch.map(&:id), @date, by_activity: !@metric)
-          owner_hours = TicketJourneyPerformanceTime.owner_hours_for(batch.map(&:id), requested_owners, @date, by_day: true) unless @metric
+          if !@metric || (!@ad_hoc && %w[time_overdue time_sv time_balance].include?(@metric))
+            owner_hours = TicketJourneyPerformanceTime.owner_hours_for(batch.map(&:id), requested_owners, @date, by_day: true)
+          end
           time_projects = batch.map(&:project).uniq(&:id).to_h { |project| [project.id, User.current.allowed_to?(:view_time_entries, project)] }
         end
         batch.each do |issue|
@@ -185,8 +188,10 @@ class PerformanceDashboardController < ApplicationController
               row.merge!(owner_dates.slice(:current_owner_todo_on, :owner_todo_on))
               row = TicketJourneyPerformanceTime.enrich(row, issue, snapshot_date, @calendar, time_entries[issue.id],
                 time_projects[issue.project_id], time_daily_hours(row[:owner_id]))
-              unless @metric
+              if owner_hours
                 row = row.merge(owner_spent: time_projects[issue.project_id] ? TicketJourneyPerformanceTime.spent(owner_hours.fetch([issue.id, row[:owner_id].to_i], []), snapshot_date) : nil)
+              end
+              unless @metric
                 if TicketJourneyPerformanceReturns.eligible?(row)
                   classified_hours ||= TicketJourneyWorkRework.classify(issue, history[issue.id], statuses, @date, time_entries[issue.id])
                   TicketJourneyWorkRework.add!(@work_rework.fetch(row[:owner_id]), row, classified_hours,
@@ -244,7 +249,7 @@ class PerformanceDashboardController < ApplicationController
     return render_owner_changes if @metric == 'owner_changes'
     return render_returns(rows) if @return_mode
     return render_time(rows) if @time_mode
-    @report = TicketJourneyPerformance.calculate(rows, @date, include_all_statuses: @ad_hoc_tickets)
+    @report = TicketJourneyPerformance.calculate(rows, @date, include_all_statuses: @ad_hoc_tickets, end_of_day: !@ad_hoc)
     ActiveRecord::Associations::Preloader.new(records: @selected_owners, associations: :custom_values).call unless @metric
     @target_details = @metric ? [] : %w[count weight].map do |kind|
       values = @selected_owners.map { |owner| monthly_target(@settings["performance_#{kind}_field_id"], owner) }
@@ -262,7 +267,7 @@ class PerformanceDashboardController < ApplicationController
     rows_by_owner = rows.group_by { |row| row[:owner_id] } unless @metric
     @comparison = @metric ? [] : @selected_owners.map do |owner|
       owner_rows = rows_by_owner.fetch(owner.id.to_s, [])
-      report = TicketJourneyPerformance.calculate(owner_rows, @date, include_all_statuses: @ad_hoc_tickets)
+      report = TicketJourneyPerformance.calculate(owner_rows, @date, include_all_statuses: @ad_hoc_tickets, end_of_day: !@ad_hoc)
       { owner: owner, report: report }
     end
     if @leaderboard_entries
@@ -792,7 +797,7 @@ class PerformanceDashboardController < ApplicationController
     @owner_label = @selected_owners.map(&:name).join(', ')
     return render_periodic_time(rows) if @periodic_time
     @periodic_report = TicketJourneyPeriodicTickets.calculate(rows, @period_start, @period_end,
-      with_trends: !@periodic_returns, include_all_statuses: @ad_hoc_tickets)
+      with_trends: !@periodic_returns, include_all_statuses: @ad_hoc_tickets, deadline_reporting: !@ad_hoc && !@periodic_returns)
     return render_periodic_returns(rows) if @periodic_returns
     unless @metric
       @periodic_owners = @selected_owners.map do |owner|
@@ -1047,16 +1052,18 @@ class PerformanceDashboardController < ApplicationController
   end
 
   def render_time(rows)
-    @time_report = TicketJourneyPerformanceTime.calculate(rows, as_of: @time_month || @date, month: @time_month)
+    @revised_live_time = !@ad_hoc
+    @time_report = TicketJourneyPerformanceTime.calculate(rows, as_of: @time_month || @date, month: @time_month,
+      end_of_day: @revised_live_time)
     @estimate_allowance = TicketJourney::PerformanceSettings.time_threshold(@settings, 'performance_estimate_allowance')
     @sv_warning = TicketJourney::PerformanceSettings.time_threshold(@settings, 'performance_sv_warning')
+    @live_owner_share = TicketJourney::PerformanceSettings.live_owner_share(@settings)
     unless @metric
       prepare_time_owner_trends
-      @live_owner_share = TicketJourney::PerformanceSettings.live_owner_share(@settings)
-      @owner_time_report = TicketJourneyPerformanceTime.owner_report(rows, @live_owner_share, as_of: @date)
+      @owner_time_report = TicketJourneyPerformanceTime.owner_report(rows, @live_owner_share, as_of: @date, end_of_day: @revised_live_time)
       @time_comparison = @selected_owners.map do |owner|
         owner_rows = rows.select { |row| row[:owner_id] == owner.id.to_s }
-        { owner: owner, report: TicketJourneyPerformanceTime.calculate(owner_rows, as_of: @date) }
+        { owner: owner, report: TicketJourneyPerformanceTime.calculate(owner_rows, as_of: @date, end_of_day: @revised_live_time) }
       end
       @time_sort = %w[owner open estimate spent sv].include?(params[:time_sort]) ? params[:time_sort] : 'owner'
       @time_direction = params[:time_direction] == 'desc' ? 'desc' : 'asc'
@@ -1075,6 +1082,11 @@ class PerformanceDashboardController < ApplicationController
     end
 
     @detail_title = TicketJourneyPerformanceTime::LABELS.fetch(@metric)
+    if @revised_live_time && @metric == 'time_sv'
+      @detail_title = 'Time-Based Schedule Variance Contributors'
+    elsif @revised_live_time && @metric == 'time_balance'
+      @detail_title = 'Time Difference Contributors'
+    end
     @group_by = TicketJourneyPerformance::DETAIL_GROUPS.key?(params[:group_by]) ? params[:group_by] : nil
     @sort = %w[id age due spent].include?(params[:sort]) ? params[:sort] : (@metric == 'time_overdue' ? 'due' : 'id')
     @direction = params[:direction] == 'desc' ? 'desc' : 'asc'

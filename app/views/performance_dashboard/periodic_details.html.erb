@@ -6,6 +6,7 @@
   <p><strong><%= @owner_label %></strong> · <%= @detail_count %> tickets · Total usable CW: <%= performance_number(@detail_weight) %><% if @trend_date %> · Cumulative through <%= @trend_date == @period_start - 1 ? 'opening debt' : format_date(@trend_date) %><% end %></p>
   <p class="periodic-provisional">Part 1 rules have been confirmed. RED status is shown alongside current status; delivery also requires still Done now. Latest To-Do uses the current owner tenure. Extraordinary reasons use recorded history including changes after RED. These sets recalculate with current visibility and fields.</p>
   <% columns = periodic_ticket_detail_columns %>
+  <% columns = columns.merge('days_overdue' => 'Days overdue') if @metric == 'deadline_missed' %>
   <% if @ad_hoc %><details class="performance-list-options"><summary>Options → Columns and grouping</summary><% end %>
   <%= form_tag performance_dashboard_path(@project), method: :get, class: 'periodic-detail-options' do %>
     <%= render 'ad_hoc_context', context: performance_detail_params.except(:group_by, :detail_options, :detail_columns) %>
@@ -40,7 +41,7 @@
             <% columns.each_key do |key| %>
               <% cell_class = { 'id' => 'periodic-detail-id', 'subject' => 'subject', 'due' => 'periodic-detail-date',
                                 'assigned_on' => 'periodic-detail-date', 'todo_on' => 'periodic-detail-date' }[key] %>
-              <%= content_tag :td, periodic_ticket_detail_cell(key, row, issue), class: cell_class %>
+              <%= content_tag :td, key == 'days_overdue' ? (@period_end - row[:due]).to_i : periodic_ticket_detail_cell(key, row, issue), class: cell_class %>
             <% end %>
           </tr>
         <% end %>

@@ -13,6 +13,7 @@
   <% tracker_scope_note = @ad_hoc_tickets ? 'Includes all visible trackers and statuses unless narrowed by your filters.' : 'Includes Bug, Change Request / Improvement, Feature, and Task (Business Jobs).' %>
   <p class="performance-context">Selected project and all subprojects · Current Ticket Owners · Visible tickets only <%= performance_tip("#{tracker_scope_note} Current Ticket Owner is used for all dates, cards and trends; reassignment updates historical attribution. Status is reconstructed at the selected date; current due dates and weights are used. Missing status history falls back to current status. Owner-change history remains available in the audit.") %></p>
   <% if @report %>
+    <% unless @ad_hoc %><p>Tickets due today have until the end of today to close. A ticket still open on its due date at a past As of Date counts as 0 days overdue.</p><% end %>
     <% if @ad_hoc_tickets %><p><%= performance_detail_link("Matching Tickets (#{@report[:detail_sets]['matching'].size})", 'matching') %></p><% end %>
     <%= render 'comparison' %>
     <%= render 'leaderboard', entries: @leaderboard_entries if @leaderboard_entries %>

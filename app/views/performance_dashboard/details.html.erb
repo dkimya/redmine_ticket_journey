@@ -40,16 +40,17 @@
 <% if @detail_rows.empty? %>
   <p class="nodata">No tickets match this metric.</p>
 <% else %>
+  <% show_days_overdue = !@ad_hoc && %w[started untouched started_missing_weight untouched_missing_weight].include?(@metric) %>
   <div class="autoscroll"><table class="list issues">
-    <thead><tr><% @detail_columns.each do |key| %><th scope="col" title="<%= performance_detail_column_tip(key) %>"><%= TicketJourneyPerformance::DETAIL_SORT_KEYS.include?(key) ? performance_sort_heading(TicketJourneyPerformance::DETAIL_COLUMNS.fetch(key), key) : TicketJourneyPerformance::DETAIL_COLUMNS.fetch(key) %></th><% end %></tr></thead>
+    <thead><tr><% @detail_columns.each do |key| %><th scope="col" title="<%= performance_detail_column_tip(key) %>"><%= TicketJourneyPerformance::DETAIL_SORT_KEYS.include?(key) ? performance_sort_heading(TicketJourneyPerformance::DETAIL_COLUMNS.fetch(key), key) : TicketJourneyPerformance::DETAIL_COLUMNS.fetch(key) %></th><% end %><% if show_days_overdue %><th scope="col">Days overdue</th><% end %></tr></thead>
         <tbody><% @detail_rows.group_by { |row| TicketJourneyPerformance.detail_group_key(row, @group_by) }.each do |group_key, page_rows| %>
       <% if @group_by %>
         <% totals = @group_totals.fetch(group_key) %>
-        <tr class="group"><th colspan="<%= @detail_columns.size %>" scope="rowgroup"><%= page_rows.first[TicketJourneyPerformance::DETAIL_GROUPS.fetch(@group_by)].presence || 'Unknown' %> — <%= totals[:count] %> tickets · Complexity Weight: <%= performance_number(totals[:weight]) %> (whole group; <%= page_rows.size %> tickets on this page)</th></tr>
+        <tr class="group"><th colspan="<%= @detail_columns.size + (show_days_overdue ? 1 : 0) %>" scope="rowgroup"><%= page_rows.first[TicketJourneyPerformance::DETAIL_GROUPS.fetch(@group_by)].presence || 'Unknown' %> — <%= totals[:count] %> tickets · Complexity Weight: <%= performance_number(totals[:weight]) %> (whole group; <%= page_rows.size %> tickets on this page)</th></tr>
       <% end %>
       <% page_rows.each do |row| %>
       <% issue = @detail_issues.fetch(row[:id]) %>
-      <tr class="performance-ticket-row"><% @detail_columns.each do |key| %><td class="<%= 'subject' if key == 'subject' %>"><%= performance_detail_cell(key, row, issue) %></td><% end %></tr>
+      <tr class="performance-ticket-row"><% @detail_columns.each do |key| %><td class="<%= 'subject' if key == 'subject' %>"><%= performance_detail_cell(key, row, issue) %></td><% end %><% if show_days_overdue %><td><%= (@date - row[:due]).to_i %></td><% end %></tr>
     <% end %><% end %></tbody>
   </table></div>
 <% end %>

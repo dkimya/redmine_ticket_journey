@@ -5,6 +5,9 @@
 <% end %>
 <div class="performance-page">
   <% overdue_detail = @metric == 'time_overdue'; variance_detail = @metric == 'time_sv' %>
+  <% deadline_audit = @revised_live_time && overdue_detail; variance_audit = @revised_live_time && variance_detail %>
+  <% difference_audit = @revised_live_time && @metric == 'time_balance' %>
+  <% column_count = 14 + (overdue_detail || variance_detail ? 1 : 0) + (deadline_audit ? 6 : 0) + (variance_audit ? 4 : 0) + (difference_audit ? 4 : 0) %>
   <p class="performance-context">Ongoing tickets remain in time totals but have no aging value. Age buckets and age-eligible denominators exclude them.</p>
   <%= render 'header', page_title: @detail_title, show_filters: false %>
   <p><%= link_to '← Back to Performance Time', performance_dashboard_path(@project, **performance_time_params(time_month: nil)), data: { performance_back: true } %></p>
@@ -22,9 +25,13 @@
     <%= render 'ticket_journey/report_refresh_status' %>
   <% end %>
   <% if @detail_rows.empty? %><p class="nodata">No tickets match this metric.</p><% else %>
-    <div class="autoscroll"><table class="list performance-time-details"><thead><tr><th>Ticket</th><th>Subject</th><th>Project</th><th>Owner (current)</th><th>Status (as of date)</th><th>Start</th><th>Due</th><% if overdue_detail %><th>Days overdue</th><% end %><th><%= @time_month ? 'Last Owner DTC (Days)' : 'Owner Age (Days)' %></th><th>Complexity Weight</th><th>Last Completion</th><th>PM Estimate</th><th>Visible Spent</th><% if variance_detail %><th>Schedule elapsed</th><% end %><th>Planned Effort</th><th>Data Review</th></tr></thead><tbody>
+    <div class="autoscroll"><table class="list performance-time-details"><thead><tr><th>Ticket</th><th>Subject</th><th>Project</th><th>Owner (current)</th><th>Status (as of date)</th><th>Start</th><th>Due</th><% if overdue_detail %><th>Days overdue</th><% end %><th><%= @time_month ? 'Last Owner DTC (Days)' : 'Owner Age (Days)' %></th><th>Complexity Weight</th><th>Last Completion</th><th>PM Estimate</th><th>Visible Spent</th><% if variance_detail %><th>Schedule elapsed</th><% end %><th>Planned Effort</th><th>Data Review</th>
+    <% if deadline_audit %><th>Tracker</th><th>Priority</th><th>Recorded In Progress</th><th>Owner Estimate</th><th>Owner Spent</th><th>Time Difference</th><% end %>
+    <% if variance_audit %><th>Scheduled working days</th><th>Elapsed working days</th><th>Owner Planned</th><th>Owner Spent</th><% end %>
+    <% if difference_audit %><th>Time Difference</th><th>Owner Estimate</th><th>Owner Spent</th><th>Owner Time Difference</th><% end %>
+    </tr></thead><tbody>
       <% previous_group = nil; @detail_rows.each do |row| %><% issue = @detail_issues.fetch(row[:id]); group = TicketJourneyPerformance.detail_group_key(row, @group_by) %>
-        <% if @group_by && group != previous_group %><tr class="group"><th colspan="<%= overdue_detail || variance_detail ? 15 : 14 %>"><%= row[TicketJourneyPerformance::DETAIL_GROUPS[@group_by]] %></th></tr><% previous_group = group %><% end %>
+        <% if @group_by && group != previous_group %><tr class="group"><th colspan="<%= column_count %>"><%= row[TicketJourneyPerformance::DETAIL_GROUPS[@group_by]] %></th></tr><% previous_group = group %><% end %>
         <% todo_on = @time_month ? row[:owner_todo_on] : row[:current_owner_todo_on] %>
         <tr>
           <td><%= link_to "##{issue.id}", issue_path(issue) %></td><td><%= issue.subject %></td><td><%= issue.project.name %></td><td><%= row[:owner_name] %></td><td><%= row[:status_name] %></td><td><%= row[:start_date] ? format_date(row[:start_date]) : 'Missing' %></td><td><%= row[:due] ? format_date(row[:due]) : 'Missing' %></td>
@@ -32,6 +39,20 @@
           <td><%= row[:age] || 'N/A' %><% if todo_on %><br><small>Owner To Do: <%= format_date(todo_on) %></small><% end %></td><td><%= row[:missing_weight] ? 'Unavailable' : performance_number(row[:weight]) %></td><td><%= row[:delivered_at] ? format_date(row[:delivered_at]) : 'Not recorded' %></td><td><%= performance_time_hours(row[:estimate]) %></td><td><%= performance_time_hours(row[:spent]) %></td>
           <% if variance_detail %><td><%= "#{performance_number(row[:schedule_elapsed] * 100)}%" %></td><% end %>
           <td><%= performance_time_hours(row[:planned]) %></td><td><%= row[:exclusions].empty? ? 'Schedule data usable' : row[:exclusions].join('; ') %><% if row[:early_hours].to_f.positive? %><br>Visible logged before Start Date: <%= performance_time_hours(row[:early_hours]) %><% end %></td>
+          <% if deadline_audit %>
+            <td><%= row[:tracker_name] %></td><td><%= row[:priority] %></td><td><%= row[:started] ? 'Recorded' : 'No record' %></td>
+            <td><%= performance_time_hours(row[:estimate] && row[:estimate] * @live_owner_share / 100) %></td><td><%= performance_time_hours(row[:owner_spent]) %></td>
+            <td><%= performance_time_hours(row[:estimate] && row[:spent] && row[:spent] - row[:estimate]) %></td>
+          <% end %>
+          <% if variance_audit %>
+            <td><%= @calendar.days(row[:start_date], row[:due]) %></td><td><%= @calendar.days(row[:start_date], @date) %></td>
+            <td><%= performance_time_hours(row[:planned] * @live_owner_share / 100) %></td><td><%= performance_time_hours(row[:owner_spent]) %></td>
+          <% end %>
+          <% if difference_audit %>
+            <% owner_estimate = row[:estimate] * @live_owner_share / 100 %>
+            <td><%= performance_time_hours(row[:spent] - row[:estimate]) %></td><td><%= performance_time_hours(owner_estimate) %></td>
+            <td><%= performance_time_hours(row[:owner_spent]) %></td><td><%= performance_time_hours(owner_estimate.positive? && row[:owner_spent] ? row[:owner_spent] - owner_estimate : nil) %></td>
+          <% end %>
         </tr>
       <% end %>
     </tbody></table></div>

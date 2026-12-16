@@ -144,6 +144,16 @@ class TicketJourneyPerformanceTest < ActiveSupport::TestCase
       missing_weight: false, delivered_at: nil }.merge(values)
   end
 
+  test 'live deadline grouping includes a past cutoff date and protects the current day' do
+    today = Date.current
+    current = TicketJourneyPerformance.calculate([row(id: 1, due: today)], today, end_of_day: true)
+    assert_equal [1], current[:detail_sets]['not_overdue'].pluck(:id)
+
+    past = today - 1
+    historical = TicketJourneyPerformance.calculate([row(id: 1, due: past)], past, end_of_day: true)
+    assert_equal [1], historical[:detail_sets]['untouched'].pluck(:id)
+  end
+
   test 'missing weight card links contain only missing tickets from their open group' do
     date = Date.new(2026, 10, 21)
     rows = [row(id: 1, weight: 8), row(id: 2, weight: 0, missing_weight: true),

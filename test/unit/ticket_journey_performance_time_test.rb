@@ -145,6 +145,21 @@ class TicketJourneyPerformanceTimeTest < ActiveSupport::TestCase
     assert_in_delta 11.2, owner[:balance]
   end
 
+  test 'V02HA allows a due-today ticket to close and counts a past cutoff match as overdue' do
+    today = Date.current
+    scheduled = row(due: today - 1, estimate: 40.0, planned: 40.0, spent: 48.0, owner_spent: 35.0)
+    previous_day = TicketJourneyPerformanceTime.calculate([scheduled], as_of: today - 1, end_of_day: true)
+    assert_equal [1], previous_day[:sets]['time_overdue'].pluck(:id)
+    assert_nil previous_day[:sv]
+    assert_equal 8.0, previous_day[:difference]
+    assert_equal 20.0, previous_day[:difference_percent]
+
+    due_today = TicketJourneyPerformanceTime.calculate([scheduled.merge(due: today)], as_of: today, end_of_day: true)
+    assert_empty due_today[:sets]['time_overdue']
+    assert_equal [1], due_today[:sets]['time_sv'].pluck(:id)
+    assert_equal(-20.0, due_today[:sv])
+  end
+
   test 'estimate exclusion hours reconcile overall spent with balance without treating hidden time as zero' do
     missing = row(2, estimate: nil, spent: 515.3, planned: nil, age: nil,
       exclusions: ['Set a positive finite PM Estimate'])

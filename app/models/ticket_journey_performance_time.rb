@@ -11,6 +11,7 @@ class TicketJourneyPerformanceTime
     'time_unfinished_at_deadline' => 'Unfinished at Deadline',
     'time_overdue' => 'Overdue Active Tickets', 'time_due_today' => 'Active Tickets Due Today',
     'time_missing_due' => 'Active Tickets Without Due Dates',
+    'time_future_start' => 'Active Tickets With a Future Start Date',
     'time_sv' => 'Ticket Effort Variance Contributors', 'time_sv_excluded' => 'Effort Variance Data Review',
     'time_estimate_excluded' => 'Active Tickets Without Usable PM Estimates',
     'time_balance' => 'Estimate Balance Contributors',
@@ -64,13 +65,15 @@ class TicketJourneyPerformanceTime
     result
   end
 
-  def self.owner_report(rows, share, as_of: nil)
+  def self.owner_report(rows, share, as_of: nil, end_of_day: false)
     factor = share / 100.0
     calculate(rows.map do |row|
+      estimate = row[:estimate] && row[:estimate] * factor
+      estimate = nil if end_of_day && estimate == 0
       row.merge(spent: row[:owner_spent],
-        estimate: row[:estimate] && row[:estimate] * factor,
+        estimate: estimate,
         planned: row[:planned] && row[:planned] * factor)
-    end, as_of: as_of)
+    end, as_of: as_of, end_of_day: end_of_day)
   end
 
   def self.enrich(row, issue, date, calendar, entries, can_view_time, daily_hours)
@@ -106,22 +109,25 @@ class TicketJourneyPerformanceTime
     age <= 15 ? 0 : (age <= 30 ? 1 : (age <= 60 ? 2 : 3))
   end
 
-  def self.calculate(rows, as_of: nil, month: nil)
+  def self.calculate(rows, as_of: nil, month: nil, end_of_day: false)
     open = rows.select { |row| row[:open] && !TicketJourneyPerformance::OPEN_EXCLUDED_STATUSES.include?(row[:status_name]) }
     priority = open.select { |row| priority?(row) }
     age_eligible = open.select { |row| TicketJourneyPerformance.aging_eligible?(row[:status_name]) }
     active = age_eligible
-    overdue = as_of ? active.select { |row| row[:due] && row[:due] < as_of } : []
+    cutoff = as_of && (end_of_day ? TicketJourneyPerformance.deadline_cutoff(as_of) : as_of - 1)
+    overdue = cutoff ? active.select { |row| row[:due] && row[:due] <= cutoff } : []
+    unfinished_cutoff = end_of_day ? cutoff : as_of
     variance_candidates = active - overdue
     archived = rows.select { |row| row[:status_name].to_s.strip == 'Archived' }
     spent_population = open + archived
     priority_age_eligible = priority.select { |row| TicketJourneyPerformance.aging_eligible?(row[:status_name]) }
     sets = {
       'time_open' => open, 'time_priority' => priority,
-      'time_unfinished_at_deadline' => as_of ? open.select { |row| row[:due] && row[:due] <= as_of } : [],
+      'time_unfinished_at_deadline' => unfinished_cutoff ? open.select { |row| row[:due] && row[:due] <= unfinished_cutoff } : [],
       'time_overdue' => overdue,
-      'time_due_today' => as_of ? active.select { |row| row[:due] == as_of } : [],
+      'time_due_today' => as_of && cutoff < as_of ? active.select { |row| row[:due] == as_of } : [],
       'time_missing_due' => active.reject { |row| row[:due] },
+      'time_future_start' => as_of ? active.select { |row| row[:start_date] && row[:start_date] > as_of } : [],
       'time_active' => active, 'time_archived' => archived,
       # Hot Fix is the Immediate view, not an invented tracker/custom-field rule.
       'time_immediate' => open.select { |row| row[:priority].match?(/immediate/i) },
@@ -151,6 +157,8 @@ class TicketJourneyPerformanceTime
     balance_rows = sets['time_balance']
     balance_estimate = balance_rows.sum { |row| row[:estimate] }
     balance_spent = balance_rows.sum { |row| row[:spent] }
+    difference = balance_spent - balance_estimate unless balance_rows.empty?
+    difference_percent = difference * 100 / balance_estimate if balance_estimate.positive?
     estimates = active.filter_map { |row| row[:estimate] }
     hours = spent_population.filter_map { |row| row[:spent] }
     open_hours = open.filter_map { |row| row[:spent] }
@@ -161,6 +169,7 @@ class TicketJourneyPerformanceTime
     excluded_estimate_hours = sets['time_estimate_excluded'].filter_map { |row| row[:spent] }
     overdue_estimates = overdue.filter_map { |row| row[:estimate] }
     overdue_hours = overdue.filter_map { |row| row[:spent] }
+    overdue_comparable = overdue.select { |row| row[:estimate] && !row[:spent].nil? }
     { sets: sets, open: open.size, priority: priority.size,
       estimate: estimates.empty? ? nil : estimates.sum, spent: hours.empty? ? nil : hours.sum,
       open_spent: open_hours.empty? ? nil : open_hours.sum,
@@ -168,10 +177,12 @@ class TicketJourneyPerformanceTime
       overdue_percent: active.empty? ? nil : overdue.size * 100.0 / active.size,
       overdue_estimate: overdue.any? && overdue_estimates.empty? ? nil : overdue_estimates.sum,
       overdue_spent: overdue.any? && overdue_hours.empty? ? nil : overdue_hours.sum,
+      overdue_difference: overdue_comparable.any? ? overdue_comparable.sum { |row| row[:spent] - row[:estimate] } : nil,
+      overdue_comparable: overdue_comparable.size,
       time_unavailable: spent_population.count { |row| row[:spent].nil? },
       estimate_excluded_spent: excluded_estimate_hours.empty? ? nil : excluded_estimate_hours.sum,
-      balance: balance_rows.empty? ? nil : balance_estimate - balance_spent,
-      balance_percent: balance_estimate.positive? ? (balance_estimate - balance_spent) * 100 / balance_estimate : nil,
+      difference: difference, difference_percent: difference_percent,
+      balance: difference && -difference, balance_percent: difference_percent && -difference_percent,
       balance_estimate: balance_estimate, balance_spent: balance_spent,
       planned: planned, actual: actual,
       sv: planned.positive? ? (planned - actual) * 100 / planned : nil,

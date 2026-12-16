@@ -1,5 +1,15 @@
 # Deployment and verification
 
+## V02HA Live Time and deadline cutoff
+
+On a configured test Redmine instance, verify standard Live Tickets, Live Time,
+and Periodic Tickets for a past cutoff equal to the Due Date and today's cutoff
+equal to the Due Date. The former shows 0 days overdue and the latter gives the
+ticket the rest of the day to close. Verify Periodic debt and Ad-Hoc reports
+retain their existing calculations. Exercise the contributor and overdue links,
+owner-share settings, permissions and desktop/mobile layouts. Reconcile the
+December 11 Mehrdad example using the same viewer's visible time entries.
+
 ## Periodic Time SQL benchmark
 
 Keep `idx_time_entries_issue_spent_on` and the MariaDB buffer settings in both

@@ -1,0 +1,15 @@
+<% owner = local_assigns[:owner] %>
+<% difference = report[:difference]; percent = report[:difference_percent] %>
+<% above_estimate = percent && percent > @estimate_allowance %>
+<article class="performance-metric <%= difference.nil? ? 'performance-return-unavailable' : (above_estimate ? 'performance-return-negative' : 'performance-return-positive') %>">
+  <h4><%= owner ? 'Owner Time Difference' : 'Time Difference' %></h4>
+  <strong><%= performance_time_hours(difference) %></strong>
+  <% if difference.nil? %>
+    <p>No comparable estimate and logged time.</p>
+  <% else %>
+    <p><%= performance_number(percent) %>% · <%= above_estimate ? 'Above Estimate' : 'Within Estimate' %></p>
+    <p><%= performance_time_hours(report[:balance_spent]) %> spent − <%= performance_time_hours(report[:balance_estimate]) %> estimate across <%= performance_time_link("#{report[:sets]['time_balance'].size} comparable active tickets", 'time_balance') %>.</p>
+  <% end %>
+  <p>Positive means spent above estimate. Includes comparable overdue and future-start tickets. Overrun allowance <%= performance_number(@estimate_allowance) %>%.</p>
+  <p>Also logged: Ongoing <%= performance_time_hours(report[:ongoing_spent]) %>, Archived <%= performance_time_hours(report[:archived_spent]) %>.</p>
+</article>

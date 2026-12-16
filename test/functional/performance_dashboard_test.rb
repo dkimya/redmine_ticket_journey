@@ -160,8 +160,9 @@ class PerformanceDashboardTest < ActionController::TestCase
     assert_select '.performance-owner-change-note', count: 1
     assert_select '.performance-header p', text: /Open ticket time analysis/
     assert_select '.performance-header p', text: /Planned report/, count: 0
-    assert_select 'h4', text: 'Ticket Effort Variance (%)'
-    assert_select 'h4', text: 'Owner Effort Variance (%)'
+    assert_select 'h4', text: 'Within Deadline — Time-Based Schedule Variance %'
+    assert_select 'h4', text: 'Owner Schedule Variance %'
+    assert_select 'h4', text: 'Time Difference'
     assert_select '.performance-effort-variance strong', text: 'N/A'
     assert_select '.performance-effort-variance-calculation', count: 0
     assert_select '.performance-effort-variance a', text: '0 of 1 active tickets qualify'

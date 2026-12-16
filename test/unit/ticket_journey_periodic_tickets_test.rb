@@ -193,6 +193,16 @@ class TicketJourneyPeriodicTicketsTest < ActiveSupport::TestCase
     assert_nil TicketJourneyPeriodicTickets.assignment_date(history, '3', @last)
   end
 
+  test 'periodic deadline uses status at RED and allows tickets due today to close' do
+    today = Date.current
+    [today, today - 1].each do |last|
+      report = TicketJourneyPeriodicTickets.calculate([
+        row(1, due: last, open: true), row(2, due: last - 1, open: true), row(3, due: last - 1, open: false)
+      ], last - 7, last, deadline_reporting: true)
+      assert_equal(last == today ? [2] : [1, 2], ids(report, 'deadline_missed'))
+    end
+  end
+
   private
 
   def row(id, **options)

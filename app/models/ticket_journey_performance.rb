@@ -179,10 +179,15 @@ class TicketJourneyPerformance
 
   # Restrict only by current due dates, which are also what report calculations
   # use. Do not prefilter current status: it may differ from the as-of status.
-  def self.metric_scope(scope, metric, date)
+  # A past cutoff includes its whole day. The current day is still open for delivery.
+  def self.deadline_cutoff(date, today: Date.current)
+    [date, today - 1].min
+  end
+
+  def self.metric_scope(scope, metric, date, end_of_day: false)
     case metric
     when 'started', 'untouched'
-      scope.where('issues.due_date < ?', date)
+      scope.where('issues.due_date <= ?', end_of_day ? deadline_cutoff(date) : date - 1)
     when 'due', 'done'
       scope.where('issues.due_date <= ?', date)
     when 'due_soon'
@@ -297,9 +302,10 @@ class TicketJourneyPerformance
     }
   end
 
-  def self.calculate(rows, date, _legacy_start_date = nil, include_all_statuses: false)
+  def self.calculate(rows, date, _legacy_start_date = nil, include_all_statuses: false, end_of_day: false)
     open = rows.select { |r| r[:open] && (include_all_statuses || !OPEN_EXCLUDED_STATUSES.include?(r[:status_name].to_s.strip)) }
-    not_overdue, overdue = open.partition { |r| r[:due].nil? || r[:due] >= date }
+    cutoff = end_of_day ? deadline_cutoff(date) : date - 1
+    not_overdue, overdue = open.partition { |r| r[:due].nil? || r[:due] > cutoff }
     started, untouched = overdue.partition { |r| r[:started] }
     # Section 2 alone excludes these as-of statuses. Do not filter the input
     # rows globally: Ongoing still belongs to Section 1's open population.
