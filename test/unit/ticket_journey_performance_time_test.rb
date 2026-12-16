@@ -114,6 +114,37 @@ class TicketJourneyPerformanceTimeTest < ActiveSupport::TestCase
     assert_operator report[:sv], :>, 0
   end
 
+  test 'overdue tickets stay in cost totals and leave both variance populations' do
+    date = Date.new(2026, 12, 11)
+    rows = [
+      row(1, due: date, estimate: 8.0, planned: 8.0, spent: 5.0, owner_spent: 4.0),
+      row(2, due: date - 1, estimate: 10.0, planned: 10.0, spent: 2.0, owner_spent: 1.0),
+      row(3, due: date - 2, estimate: nil, planned: nil, spent: nil, owner_spent: nil, exclusions: ['Time unavailable']),
+      row(4, due: nil, estimate: nil, planned: nil, spent: 1.0, owner_spent: 1.0, exclusions: ['Set Due Date']),
+      row(5, due: date - 3, status_name: 'Ongoing', spent: 3.0, owner_spent: 2.0)
+    ]
+
+    report = TicketJourneyPerformanceTime.calculate(rows, as_of: date)
+    assert_equal [2, 3], report[:sets]['time_overdue'].pluck(:id)
+    assert_equal [1], report[:sets]['time_due_today'].pluck(:id)
+    assert_equal [4], report[:sets]['time_missing_due'].pluck(:id)
+    assert_equal [4], report[:sets]['time_sv_excluded'].pluck(:id)
+    assert_equal 50.0, report[:overdue_percent]
+    assert_equal 10.0, report[:overdue_estimate]
+    assert_equal 2.0, report[:overdue_spent]
+    assert_equal 18.0, report[:estimate]
+    assert_equal 11.0, report[:spent]
+    assert_equal 11.0, report[:balance]
+    assert_equal 37.5, report[:sv]
+
+    owner = TicketJourneyPerformanceTime.owner_report(rows, 90.0, as_of: date)
+    assert_equal [1], owner[:sets]['time_sv'].pluck(:id)
+    assert_in_delta 7.2, owner[:planned]
+    assert_equal 4.0, owner[:actual]
+    assert_equal 8.0, owner[:spent]
+    assert_in_delta 11.2, owner[:balance]
+  end
+
   test 'estimate exclusion hours reconcile overall spent with balance without treating hidden time as zero' do
     missing = row(2, estimate: nil, spent: 515.3, planned: nil, age: nil,
       exclusions: ['Set a positive finite PM Estimate'])

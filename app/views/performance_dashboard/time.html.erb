@@ -13,7 +13,7 @@
     <% if @selected_owners.any? { |owner| !owner.active? } %><p>Includes inactive owners retained by this report link. The picker lists active users only.</p><% end %>
     <% if @selected_owners.size > 1 %>
       <details class="performance-comparison" open><summary>Developer Comparison — Time</summary><div class="autoscroll"><table class="list">
-        <thead><tr><th><%= performance_time_heading('Ticket Owner', 'owner') %></th><th><%= performance_time_heading('Open Tickets', 'open') %></th><th><%= performance_time_heading('PM Estimate', 'estimate') %></th><th><%= performance_time_heading('Visible Logged Time on Open Tickets', 'spent') %></th><th>Active Tickets in Effort Variance <%= performance_tip('This count includes active tickets with usable PM estimates, visible time and valid Start/Due schedules through the report date. Active tickets exclude Ongoing.') %></th><th><%= performance_time_heading('Effort Variance', 'sv') %> <%= performance_tip('Effort variance = (planned effort − visible actual time) / planned effort × 100, using the same eligible active tickets and all contributors. Positive means below planned time consumption. Negative means above it. Zero planned effort gives N/A. Team effort variance uses combined hours.') %></th></tr></thead>
+        <thead><tr><th><%= performance_time_heading('Ticket Owner', 'owner') %></th><th><%= performance_time_heading('Open Tickets', 'open') %></th><th><%= performance_time_heading('PM Estimate', 'estimate') %></th><th><%= performance_time_heading('Visible Logged Time on Open Tickets', 'spent') %></th><th>Active Tickets in Effort Variance <%= performance_tip('Eligible active tickets have usable estimates and schedules, visible time, and a Due Date on or after the report date.') %></th><th><%= performance_time_heading('Ticket Effort Variance (%)', 'sv') %> <%= performance_tip('Effort variance = (planned effort − visible actual time) / planned effort × 100, using the same qualifying tickets and all contributors. The team percentage uses combined hours.') %></th></tr></thead>
         <tbody><% @time_comparison.each do |entry| %><% owner = entry[:owner]; own = entry[:report] %>
           <tr><th><%= owner.name %></th><td><%= performance_time_link(own[:open], 'time_open', [owner.id.to_s]) %></td><td><%= performance_time_hours(own[:estimate]) %></td><td><%= performance_time_hours(own[:open_spent]) %></td><td><%= performance_time_link(own[:sets]['time_sv'].size, 'time_sv', [owner.id.to_s]) %></td><td><%= own[:sv].nil? ? 'N/A' : "#{performance_number(own[:sv])}%" %></td></tr>
         <% end %></tbody><tfoot><tr class="performance-comparison-total"><th>Total</th><td><%= report[:open] %></td><td><%= performance_time_hours(report[:estimate]) %></td><td><%= performance_time_hours(report[:open_spent]) %></td><td><%= report[:sets]['time_sv'].size %></td><td><%= report[:sv].nil? ? 'N/A' : "#{performance_number(report[:sv])}%" %></td></tr></tfoot>
@@ -38,7 +38,7 @@
           <% end %>
         </p>
       <% end %>
-      <div class="performance-time-cards">
+      <div class="performance-time-cards performance-time-cost-cards">
         <article class="performance-metric"><h4>Total PM Estimate for Active Tickets</h4><strong><%= performance_time_hours(report[:estimate]) %></strong><p><%= report[:sets]['time_active'].size - report[:sets]['time_estimate_excluded'].size %> of <%= report[:sets]['time_active'].size %> active tickets have usable estimates.</p></article>
         <article class="performance-metric">
           <h4>Total Visible Spent Time</h4>
@@ -57,35 +57,26 @@
           <p><%= report[:time_unavailable] %> tickets lack time-view permission. Other visibility restrictions may yield partial hours.</p>
         </article>
         <article class="performance-metric <%= performance_time_state(report[:balance_percent], @estimate_allowance, inclusive: false) %>"><h4>Estimate Balance for Active Tickets</h4><strong><%= performance_time_hours(report[:balance]) %></strong><p><%= report[:balance_percent].nil? ? 'N/A' : "#{performance_number(report[:balance_percent])}%" %></p><p><%= report[:balance].nil? ? 'Unavailable' : (report[:balance].zero? ? 'At estimate' : (report[:balance].positive? ? 'Remaining Estimate' : 'Above Estimate')) %></p><p><%= performance_time_link("#{report[:sets]['time_balance'].size} comparable tickets", 'time_balance') %>; estimate <%= performance_time_hours(report[:balance_estimate]) %>, visible spent <%= performance_time_hours(report[:balance_spent]) %>. Overrun allowance: <%= performance_number(@estimate_allowance) %>%.</p></article>
-        <article class="performance-metric performance-effort-variance <%= performance_time_state(report[:sv], @sv_warning) %>">
-          <h4>Effort Variance (Hours)</h4>
-          <strong><%= report[:sv].nil? ? 'N/A' : "#{performance_number(report[:sv])}%" %></strong>
-          <% if report[:sv].nil? %>
-            <p>No positive planned effort</p>
-          <% else %>
-            <% planned_hours = performance_time_hours(report[:planned]) %>
-            <p class="performance-effort-variance-calculation">(<%= planned_hours %> planned − <%= performance_time_hours(report[:actual]) %> logged) ÷ <%= planned_hours %> planned</p>
-            <p><%= report[:sv].zero? ? 'At planned time consumption' : (report[:sv].positive? ? 'Below planned time consumption' : 'Above planned time consumption') %></p>
-          <% end %>
-          <p>
-            <%= performance_time_link("#{report[:sets]['time_sv'].size} of #{report[:sets]['time_active'].size} active tickets qualify", 'time_sv') %>
-            <%= performance_tip('Both hour totals use the same qualifying tickets. A ticket must be open and active on the report date (excluding New, On-Hold and Ongoing). Its Start Date must be on or before the report date and its Due Date must be after its Start Date. It needs at least one scheduled working day, a positive PM Estimate and permission to view time entries in its project. Logged hours include visible entries through the report date. The percentage uses unrounded hours.') %>
-          </p>
-          <p>Warning threshold: <%= performance_number(@sv_warning) %>%.</p>
+      </div>
+      <div class="performance-time-variance-grid">
+        <%= render 'effort_variance', report: report %>
+        <% overdue = report[:sets]['time_overdue']; active_count = report[:sets]['time_active'].size %>
+        <article class="performance-metric performance-time-deadline <%= 'performance-return-negative' if overdue.any? %>">
+          <h4>Deadline Performance</h4>
+          <strong><%= performance_time_link("#{overdue.size} of #{active_count} active tickets overdue", 'time_overdue') %></strong>
+          <p><%= report[:overdue_percent].nil? ? 'N/A' : "#{performance_number(report[:overdue_percent])}% of active tickets" %>.<% if overdue.any? %> Deadline missed.<% end %></p>
+          <p>Usable PM estimates on overdue tickets: <%= performance_time_hours(report[:overdue_estimate]) %><br>Visible logged time on overdue tickets: <%= performance_time_hours(report[:overdue_spent]) %></p>
+          <p><%= performance_time_link("Due on report date (#{report[:sets]['time_due_today'].size})", 'time_due_today') %> · <%= performance_time_link("Missing Due Date (#{report[:sets]['time_missing_due'].size})", 'time_missing_due') %></p>
+          <p>Overdue means the ticket was active and its Due Date was before the report date.</p>
         </article>
       </div>
-      <% unfinished = report[:sets]['time_unfinished_at_deadline'].size %>
-      <p class="performance-time-deadline <%= 'performance-return-warning' if unfinished.positive? %>">
-        <strong><%= performance_time_link("Unfinished at Deadline (#{unfinished})", 'time_unfinished_at_deadline') %></strong>.
-        <% if unfinished.positive? %><strong>Deadline warning.</strong> These tickets were still open on the report date and were due that day or earlier.<% end %>
-      </p>
       <% sv_rows = report[:sets]['time_sv']; bars = [['PM Estimate for Active Tickets', sv_rows.sum { |row| row[:estimate] }, '#008fff'], ['Planned Effort (by report date)', report[:planned], '#009e73'], ['Visible Spent Time on Active Tickets', report[:actual], { 'performance-return-unavailable' => '#778899', 'performance-return-positive' => '#48bd82', 'performance-return-warning' => '#d98b16', 'performance-return-negative' => '#d64b4b' }.fetch(performance_time_state(report[:sv], @sv_warning))]]; bars = [bars[2], bars[1], bars[0]]; maximum = [bars.map { |bar| bar[1] }.max, 1].max %>
       <div class="performance-time-bars" role="img" aria-label="Estimate, planned effort and visible spent hours for effort variance contributors only">
         <h4>Comparable Hours — Active Tickets (Effort Variance Contributors)</h4>
         <% bars.each do |label, value, color| %><div class="performance-time-bar-row"><span><%= label %></span><div><span style="width:<%= value * 100.0 / maximum %>%;background:<%= color %>"></span></div><strong><%= performance_time_hours(value) %></strong></div><% end %>
       </div>
-      <p><%= performance_time_link("#{report[:sets]['time_sv_excluded'].size} tickets excluded from effort variance", 'time_sv_excluded') %> · <%= performance_time_link("#{report[:sets]['time_estimate_excluded'].size} without usable PM estimates", 'time_estimate_excluded') %>.</p>
-      <p>Visible early logged work: <%= performance_time_hours(report[:early_hours]) %>. Effort variance includes tickets after their scheduled start is reached.</p>
+      <p><%= performance_time_link("#{report[:sets]['time_sv_excluded'].size} tickets to review for effort variance eligibility", 'time_sv_excluded') %> · <%= performance_time_link("#{report[:sets]['time_estimate_excluded'].size} without usable PM estimates", 'time_estimate_excluded') %>.</p>
+      <p>Visible early logged work: <%= performance_time_hours(report[:early_hours]) %>. Effort variance includes qualifying tickets from their scheduled Start Date through their Due Date.</p>
     </section>
     <%= render 'owner_time', report: @owner_time_report if @owner_time_report %>
     <%= render 'work_rework' %>
@@ -93,7 +84,7 @@
     <%= render 'owner_change_note' %>
     <details class="performance-section"><summary>Calculation notes and calendar</summary>
       <p>Working weekdays: <%= @calendar.weekdays.map { |day| Date::DAYNAMES[day] }.join(', ') %>. Organization holidays excluded: <%= @calendar.holidays.size %>. Default daily hours: <%= performance_number(@calendar.hours_per_day) %>.</p>
-      <p>Open Ticket Owner Age counts calendar days from the first recorded To Do during the current owner’s uninterrupted assignment through the report date. Last Owner DTC uses the same starting rule for completed tickets and ends at closure. SV uses inclusive Start/Due working days and includes the full report day. Due Date must be after Start Date; zero-working-day windows are excluded. Planned effort is PM Estimate multiplied by the elapsed fraction, capped to 0–100%. SV = (summed planned − summed visible actual) / summed planned × 100. Ratios are calculated from combined hours, never averaged percentages. Exactly zero is neutral; negative values are unfavorable.</p>
+      <p>Open Ticket Owner Age counts calendar days from the first recorded To Do during the current owner’s uninterrupted assignment through the report date. Last Owner DTC uses the same starting rule for completed tickets and ends at closure. Effort variance uses inclusive Start/Due working days and includes the full report day. Due Date must be after Start Date and the window must contain a working day. Planned effort is PM Estimate multiplied by the elapsed fraction, capped to 0–100%. Effort variance = (summed planned − summed visible actual) / summed planned × 100. Exactly zero is neutral. Overdue tickets remain in spent time and estimate totals.</p>
       <% if @time_hours_fallback.any? %><p><%= @time_hours_fallback.size %> selected owner(s) use default daily hours because configured weekly hours are unavailable or invalid. Hidden User fields are not disclosed.</p><% end %>
       <p>All settings, owner, Start Date, Due Date, PM Estimate, priority and complexity weights are current. Status is reconstructed at each report date. Invalid/negative logged hours are excluded. The standard Redmine time visibility applies; totals are visible hours, not guaranteed complete organization hours.</p>
     </details>

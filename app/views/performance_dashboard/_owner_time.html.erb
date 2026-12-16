@@ -1,5 +1,5 @@
 <details class="performance-section performance-owner-time">
-  <summary><strong>Ticket Owner Time — Estimation, Spent Time &amp; Schedule Variance</strong></summary>
+  <summary><strong>Ticket Owner Time — Estimation, Spent Time &amp; Effort Variance</strong></summary>
   <p>Only time booked by each ticket's current Ticket Owner on their own scoped tickets, through <%= format_date(@date) %>. Other contributors and time the selected users booked on other owners' tickets are excluded. This is not all personal logged time.</p>
   <p>Owner estimate = current PM estimate × <strong><%= performance_number(@live_owner_share) %>%</strong> (configurable in plugin settings). Active-ticket comparisons use the same eligibility rules as Area 3.</p>
   <div class="performance-time-cards">
@@ -20,12 +20,11 @@
       <p><%= report[:time_unavailable] %> tickets lack time-view permission. Other visibility restrictions may yield partial hours.</p>
     </article>
     <article class="performance-metric <%= performance_time_state(report[:balance_percent], @estimate_allowance, inclusive: false) %>"><h4>Owner Estimate Balance — Active Tickets</h4><strong><%= performance_time_hours(report[:balance]) %></strong><p><%= report[:balance_percent].nil? ? 'N/A' : "#{performance_number(report[:balance_percent])}%" %></p><p>Owner estimate share minus visible owner spent time.</p><p><%= report[:sets]['time_balance'].size %> comparable tickets; owner estimate <%= performance_time_hours(report[:balance_estimate]) %>, owner spent <%= performance_time_hours(report[:balance_spent]) %>.</p></article>
-    <article class="performance-metric <%= performance_time_state(report[:sv], @sv_warning) %>"><h4>Owner Time-Based Schedule Variance</h4><strong><%= report[:sv].nil? ? 'N/A' : "#{performance_number(report[:sv])}%" %></strong><p>Actual owner spent: <%= performance_time_hours(report[:actual]) %><br>Planned owner effort: <%= performance_time_hours(report[:planned]) %></p><p><%= report[:sets]['time_sv'].size %> of <%= report[:sets]['time_active'].size %> active tickets qualify. Positive means below planned time consumption, not proof of delivery.</p></article>
+    <%= render 'effort_variance', report: report, owner_share: @live_owner_share %>
   </div>
   <% bars = [['Visible Owner Spent Time on Active Tickets', report[:actual], '#48bd82'], ['Planned Owner Effort (by report date)', report[:planned], '#009e73'], ['PM Estimate Share for Active Ticket Owners', report[:sets]['time_sv'].sum { |row| row[:estimate] }, '#008fff']]; maximum = [bars.map { |bar| bar[1] }.max, 1].max %>
   <div class="performance-time-bars">
-    <h4>Comparable Owner Hours — Active Tasks (SV Contributors Only)</h4>
+    <h4>Comparable Owner Hours — Effort Variance Contributors</h4>
     <% bars.each do |label, value, color| %><div class="performance-time-bar-row"><span><%= label %></span><div><span style="width:<%= value * 100.0 / maximum %>%;background:<%= color %>"></span></div><strong><%= performance_time_hours(value) %></strong></div><% end %>
   </div>
-  <p><%= report[:sets]['time_estimate_excluded'].size %> active tickets lack usable PM estimates; <%= report[:sets]['time_sv_excluded'].size %> are excluded from owner SV. Ongoing and Archived hours remain in the spent breakdown only. Current ownership and settings also apply to past report dates.</p>
 </details>

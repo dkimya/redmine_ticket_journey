@@ -1053,9 +1053,10 @@ class PerformanceDashboardController < ApplicationController
     unless @metric
       prepare_time_owner_trends
       @live_owner_share = TicketJourney::PerformanceSettings.live_owner_share(@settings)
-      @owner_time_report = TicketJourneyPerformanceTime.owner_report(rows, @live_owner_share)
+      @owner_time_report = TicketJourneyPerformanceTime.owner_report(rows, @live_owner_share, as_of: @date)
       @time_comparison = @selected_owners.map do |owner|
-        { owner: owner, report: TicketJourneyPerformanceTime.calculate(rows.select { |row| row[:owner_id] == owner.id.to_s }) }
+        owner_rows = rows.select { |row| row[:owner_id] == owner.id.to_s }
+        { owner: owner, report: TicketJourneyPerformanceTime.calculate(owner_rows, as_of: @date) }
       end
       @time_sort = %w[owner open estimate spent sv].include?(params[:time_sort]) ? params[:time_sort] : 'owner'
       @time_direction = params[:time_direction] == 'desc' ? 'desc' : 'asc'
@@ -1075,7 +1076,7 @@ class PerformanceDashboardController < ApplicationController
 
     @detail_title = TicketJourneyPerformanceTime::LABELS.fetch(@metric)
     @group_by = TicketJourneyPerformance::DETAIL_GROUPS.key?(params[:group_by]) ? params[:group_by] : nil
-    @sort = %w[id age due spent].include?(params[:sort]) ? params[:sort] : 'id'
+    @sort = %w[id age due spent].include?(params[:sort]) ? params[:sort] : (@metric == 'time_overdue' ? 'due' : 'id')
     @direction = params[:direction] == 'desc' ? 'desc' : 'asc'
     names = @selected_owners.to_h { |owner| [owner.id.to_s, owner.name] }
     records = @time_report[:sets].fetch(@metric).map { |row| row.merge(owner_name: names[row[:owner_id]]) }

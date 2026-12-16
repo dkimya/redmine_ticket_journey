@@ -160,12 +160,13 @@ class PerformanceDashboardTest < ActionController::TestCase
     assert_select '.performance-owner-change-note', count: 1
     assert_select '.performance-header p', text: /Open ticket time analysis/
     assert_select '.performance-header p', text: /Planned report/, count: 0
-    assert_select 'h4', text: 'Effort Variance (Hours)'
+    assert_select 'h4', text: 'Ticket Effort Variance (%)'
+    assert_select 'h4', text: 'Owner Effort Variance (%)'
     assert_select '.performance-effort-variance strong', text: 'N/A'
     assert_select '.performance-effort-variance-calculation', count: 0
     assert_select '.performance-effort-variance a', text: '0 of 1 active tickets qualify'
-    assert_select '.performance-time-deadline a', text: 'Unfinished at Deadline (0)'
-    assert_select '.performance-time-deadline.performance-return-warning', count: 0
+    assert_select '.performance-time-deadline a', text: '0 of 1 active tickets overdue'
+    assert_select '.performance-time-deadline.performance-return-negative', count: 0
     assert_equal 1, @controller.instance_variable_get(:@time_report)[:sets]['time_sv_excluded'].size
     TicketJourneyPerformanceTime.expects(:add_productivity!).never
     get :index, params: { project_id: @project.identifier, owner_id: '1', tab: 'time', as_of: date.iso8601, metric: 'time_sv_excluded' }
@@ -176,7 +177,7 @@ class PerformanceDashboardTest < ActionController::TestCase
     assert_nil @controller.instance_variable_get(:@time_trend)
   end
 
-  test 'Ad-Hoc Live Time warns of unfinished deadlines and links with the applied filters' do
+  test 'Ad-Hoc Live Time excludes overdue tickets from both variances and retains drill-down context' do
     issue = Issue.find(1)
     issue.tracker.update!(name: 'Bug')
     date = Date.new(2026, 12, 10)
@@ -201,19 +202,35 @@ class PerformanceDashboardTest < ActionController::TestCase
       assert_equal 'time_sv', query['metric']
       assert_equal [issue.subject], query.dig('v', 'subject')
     end
-    assert_select '.performance-time-deadline.performance-return-warning a', text: 'Unfinished at Deadline (1)' do |links|
+    assert_select '.performance-time-deadline a', text: 'Due on report date (1)'
+
+    get :index, params: context.merge(metric: 'time_sv')
+    assert_response :success
+    assert_select '.performance-time-details th', text: 'Schedule elapsed'
+    assert_select '.performance-time-details td', text: '100%'
+
+    overdue_context = context.merge(red: (date + 1).iso8601)
+    get :index, params: overdue_context
+    assert_response :success
+    assert_select '.performance-effort-variance strong', text: 'N/A', count: 2
+    assert_equal 8.0, @controller.instance_variable_get(:@time_report)[:estimate]
+    assert_equal 5.0, @controller.instance_variable_get(:@time_report)[:active_spent]
+    assert_select '.performance-time-deadline p', text: /100% of active tickets/
+    assert_select '.performance-time-deadline.performance-return-negative a', text: '1 of 1 active tickets overdue' do |links|
       query = Rack::Utils.parse_nested_query(URI.parse(links.first['href']).query)
-      assert_equal 'time_unfinished_at_deadline', query['metric']
+      assert_equal 'time_overdue', query['metric']
       assert_equal '1', query['owner_id']
       assert_equal '', query['rsd']
-      assert_equal date.iso8601, query['red']
+      assert_equal (date + 1).iso8601, query['red']
       assert_equal [issue.subject], query.dig('v', 'subject')
     end
 
-    get :index, params: context.merge(metric: 'time_unfinished_at_deadline')
+    get :index, params: overdue_context.merge(metric: 'time_overdue')
     assert_response :success
     assert_equal [issue.id], @controller.instance_variable_get(:@matching_issue_ids)
     assert_select '.performance-time-details tbody tr', count: 1
+    assert_select '.performance-time-details th', text: 'Days overdue'
+    assert_select '.performance-time-details td', text: '1'
   end
 
   test 'Tickets trend uses current owner at each month end and skips trend work on drill down' do

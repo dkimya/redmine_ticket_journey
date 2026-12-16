@@ -1,0 +1,25 @@
+<% owner_share = local_assigns[:owner_share] %>
+<article class="performance-metric performance-effort-variance <%= 'performance-owner-effort-variance' if owner_share %> <%= performance_time_state(report[:sv], @sv_warning) %>">
+  <h4><%= owner_share ? 'Owner Effort Variance (%)' : 'Ticket Effort Variance (%)' %></h4>
+  <strong><%= report[:sv].nil? ? 'N/A' : "#{performance_number(report[:sv])}%" %></strong>
+  <% planned_hours = performance_time_hours(report[:planned]) %>
+  <% if owner_share %>
+    <p><%= performance_time_hours(@time_report[:planned]) %> ticket planned effort × <%= performance_number(owner_share) %>% owner share = <%= planned_hours %> owner planned effort.</p>
+  <% end %>
+  <% if report[:sv].nil? %>
+    <p>No positive planned effort</p>
+  <% else %>
+    <p class="performance-effort-variance-calculation">(<%= planned_hours %> planned − <%= performance_time_hours(report[:actual]) %> logged) ÷ <%= planned_hours %> planned</p>
+    <p><%= report[:sv].zero? ? 'At planned effort' : (report[:sv].positive? ? 'Below planned effort' : 'Above planned effort') %></p>
+  <% end %>
+  <% coverage = "#{report[:sets]['time_sv'].size} of #{report[:sets]['time_active'].size} active tickets qualify" %>
+  <p>
+    <% if owner_share %>
+      <%= coverage %>. Logged hours are booked by the current Ticket Owners on their own tickets.
+    <% else %>
+      <%= performance_time_link(coverage, 'time_sv') %>
+      <%= performance_tip('Both hour totals use the same qualifying active tickets. Start Date must be on or before the report date. Due Date must be on or after the report date and after Start Date. The schedule needs at least one working day, a positive PM Estimate, and permission to see time entries. Visible hours from all contributors are included through the report date. The percentage uses unrounded hours.') %>
+    <% end %>
+  </p>
+  <p>Warning threshold: <%= performance_number(@sv_warning) %>%.</p>
+</article>
