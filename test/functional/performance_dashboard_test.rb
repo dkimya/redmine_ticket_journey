@@ -240,7 +240,11 @@ class PerformanceDashboardTest < ActionController::TestCase
     get :index, params: live.merge(as_of: (date - 1).iso8601)
     assert_response :success
     assert_select '.performance-planned-effort summary', text: 'How planned effort was calculated', count: 2
-    assert_select '.performance-planned-effort p', text: /1 ticket · 8 h total PM estimate/
+    assert_select '.performance-effort-variance > p', text: /Schedule elapsed %.*working days from Start Date through the report date/, count: 2
+    assert_select '.performance-planned-effort th', text: 'Ticket count', count: 2
+    assert_select '.performance-planned-effort th', text: 'Combined PM estimate'
+    assert_select '.performance-planned-effort th', text: 'Combined owner estimate'
+    assert_select '.performance-planned-effort td', text: '8 h'
     assert_select '.performance-planned-effort a', text: 'View per-ticket calculation', count: 2
 
     get :index, params: live.merge(as_of: date.iso8601)

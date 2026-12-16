@@ -11,22 +11,20 @@
     <dl class="performance-time-measures">
       <dt>Planned effort to date</dt><dd><strong><%= planned_hours %></strong></dd>
     </dl>
+    <p><strong>Planned effort per ticket</strong> = <%= owner ? 'owner estimate' : 'PM estimate' %> × schedule elapsed %.<br>Total planned effort is the sum across qualifying tickets.</p>
+    <p><strong>Schedule elapsed %</strong> = (working days from Start Date through the report date ÷ working days from Start Date through Due Date) × 100, capped at 100%. Both ranges include their start and end dates and count only scheduled working days.</p>
+    <% if owner %><p><strong>Owner estimate</strong> = PM estimate × the configured <%= performance_number(@live_owner_share) %>% owner share.</p><% end %>
     <% if qualifying.any? && report[:planned].positive? %>
       <details class="performance-planned-effort"><summary>How planned effort was calculated</summary>
+        <p>Each row combines tickets with the same schedule elapsed percentage. Calculations use unrounded values.</p>
         <% groups = qualifying.group_by { |row| row[:schedule_elapsed] } %>
-        <% if groups.one? %>
-          <% elapsed, tickets = groups.first; estimate_hours = performance_time_hours(tickets.sum { |row| row[:estimate].to_f }) %>
-          <p><%= pluralize(tickets.size, 'ticket') %> · <%= estimate_hours %> total <%= owner ? 'owner estimate' : 'PM estimate' %></p>
-          <p><%= estimate_hours %> × <%= performance_number(elapsed * 100) %>% of the working schedule elapsed = <%= planned_hours %> planned</p>
-        <% else %>
-          <div class="autoscroll"><table class="list">
-            <thead><tr><th>Tickets</th><th>Total <%= owner ? 'owner estimate' : 'PM estimate' %></th><th>Schedule elapsed</th><th>Planned effort</th></tr></thead>
-            <tbody><% groups.sort_by(&:first).each do |elapsed, tickets| %>
-              <tr><td><%= tickets.size %></td><td><%= performance_time_hours(tickets.sum { |row| row[:estimate].to_f }) %></td><td><%= performance_number(elapsed * 100) %>%</td><td><%= performance_time_hours(tickets.sum { |row| row[:planned] }) %></td></tr>
-            <% end %></tbody>
-            <tfoot><tr><th colspan="3">Total planned effort</th><td><%= planned_hours %></td></tr></tfoot>
-          </table></div>
-        <% end %>
+        <div class="autoscroll"><table class="list">
+          <thead><tr><th scope="col">Ticket count</th><th scope="col">Combined <%= owner ? 'owner estimate' : 'PM estimate' %></th><th scope="col">Schedule elapsed %</th><th scope="col">Planned effort</th></tr></thead>
+          <tbody><% groups.sort_by(&:first).each do |elapsed, tickets| %>
+            <tr><td><%= tickets.size %></td><td><%= performance_time_hours(tickets.sum { |row| row[:estimate].to_f }) %></td><td><%= performance_number(elapsed * 100) %>%</td><td><%= performance_time_hours(tickets.sum { |row| row[:planned] }) %></td></tr>
+          <% end %></tbody>
+          <tfoot><tr><th colspan="3" scope="row">Total planned effort</th><td><%= planned_hours %></td></tr></tfoot>
+        </table></div>
         <p><%= performance_time_link('View per-ticket calculation', 'time_sv') %></p>
       </details>
     <% end %>
@@ -38,11 +36,11 @@
     <% if report[:sv].nil? %>
       <p>No positive planned effort</p>
     <% else %>
-      <p class="performance-effort-variance-calculation">(<%= planned_hours %> planned − <%= actual_hours %> logged) ÷ <%= planned_hours %> planned</p>
+      <p class="performance-effort-variance-calculation">[(<%= planned_hours %> planned − <%= actual_hours %> logged) ÷ <%= planned_hours %> planned] × 100</p>
       <p><%= report[:sv].zero? ? 'At planned effort' : (report[:sv].positive? ? 'Below planned effort' : 'Above planned effort') %>. Warning threshold <%= performance_number(@sv_warning) %>%.</p>
     <% end %>
     <% if owner %>
-      <p>Owner planned effort uses the configured <%= performance_number(@live_owner_share) %>% share. Actual time includes hours booked by the current Ticket Owners on their own tickets.</p>
+      <p>Actual time includes hours booked by the current Ticket Owners on their own tickets.</p>
     <% else %>
       <p>Actual time includes all contributors’ visible hours through the report date. Calculations use unrounded hours.</p>
     <% end %>
