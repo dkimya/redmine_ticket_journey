@@ -153,9 +153,9 @@ class PerformanceDashboardTest < ActionController::TestCase
       [delivery, 2.0, development.name, development.id], [delivery, 3.0, testing.name, testing.id]
     ] })
 
-    get :index, params: { project_id: @project.identifier, owner_id: '1', tab: 'time', as_of: date.iso8601,
-      filter_productivity_activities: '1', productivity_activity_ids: [development.id],
-      productivity_activity_view: 'owner-productivity-activities' }
+    report = { project_id: @project.identifier, owner_id: '1', tab: 'time', as_of: date.iso8601,
+      filter_productivity_activities: '1', productivity_activity_view: 'owner-productivity-activities' }
+    get :index, params: report.merge(productivity_activity_ids: [development.id])
 
     assert_response :success
     assert_select '#owner-productivity-activities[open]', count: 1
@@ -163,6 +163,18 @@ class PerformanceDashboardTest < ActionController::TestCase
     assert_select ".performance-productivity-activities input[value='#{development.id}'][checked]", count: 2
     assert_select ".performance-productivity-activities input[value='#{testing.id}'][checked]", count: 0
     assert_select '.performance-time-productivity > svg circle[aria-label*="1.600 points/hour"]', count: 1
+    assert_select '.performance-productivity-activities button[type="button"][data-productivity-activity-selection="all"]', text: 'Select all', count: 2
+    assert_select '.performance-productivity-activities button[type="button"][data-productivity-activity-selection="none"]', text: 'Select none', count: 2
+    activity_ids = css_select('#owner-productivity-activities input[type="checkbox"]').map { |input| input['value'] }
+
+    get :index, params: report.merge(productivity_activity_ids: activity_ids)
+    assert_response :success
+    assert_select '.performance-productivity-activities circle[aria-label$="1.6 points/h"]', count: 2
+
+    get :index, params: report
+    assert_response :success
+    assert_select '.performance-productivity-activities input[type="checkbox"][checked]', count: 0
+    assert_select '.performance-productivity-activities circle', count: 0
   end
 
   test 'live Time renders paired hours, monthly productivity and exact exclusion drill down' do

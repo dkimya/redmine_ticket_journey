@@ -33,7 +33,7 @@ function page(loading = false, empty = false, targetOwners = [], includeTeam = f
   const context = { document: {
     readyState: loading ? 'loading' : 'complete',
     querySelectorAll: () => empty ? [] : [root],
-    addEventListener(_name, callback) { ready = callback; }
+    addEventListener(name, callback) { if (name === 'DOMContentLoaded') ready = callback; }
   } };
   vm.runInNewContext(source, context);
   return { buttons, series, targets, root, context, ready: () => ready() };
@@ -62,6 +62,31 @@ test('initialization waits for the DOM and avoids duplicate listeners', () => {
 
 test('single-owner and initial pages without leaderboards initialize safely', () => {
   assert.doesNotThrow(() => page(false, true));
+});
+
+test('activity selection checks or clears only the form whose button was clicked', () => {
+  const checkboxes = [{ checked: true }, { checked: false }];
+  const otherChart = [{ checked: false }, { checked: true }];
+  const formFor = options => ({ querySelectorAll(selector) {
+    assert.equal(selector, 'input[type="checkbox"][name="productivity_activity_ids[]"]');
+    return options;
+  } });
+  const ownerForm = formFor(checkboxes);
+  const combinedForm = formFor(otherChart);
+  let click;
+  vm.runInNewContext(source, { document: {
+    readyState: 'complete', querySelectorAll: () => [],
+    addEventListener(name, callback) { if (name === 'click') click = callback; }
+  } });
+  const select = (form, choice) => click({ target: { closest: () => ({
+    form, dataset: { productivityActivitySelection: choice }
+  }) } });
+  select(ownerForm, 'none');
+  assert.deepEqual(checkboxes.map(checkbox => checkbox.checked), [false, false]);
+  assert.deepEqual(otherChart.map(checkbox => checkbox.checked), [false, true]);
+  select(combinedForm, 'all');
+  assert.deepEqual(otherChart.map(checkbox => checkbox.checked), [true, true]);
+  assert.deepEqual(checkboxes.map(checkbox => checkbox.checked), [false, false]);
 });
 
 test('Periodic Returns team line remains visible when every individual owner is hidden', () => {

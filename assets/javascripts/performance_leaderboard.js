@@ -30,6 +30,14 @@
       updateTargets();
     });
   }
+  document.addEventListener('click', function (event) {
+    var button = event.target.closest && event.target.closest('button[data-productivity-activity-selection]');
+    if (!button || !button.form) return;
+    var checked = button.dataset.productivityActivitySelection === 'all';
+    button.form.querySelectorAll('input[type="checkbox"][name="productivity_activity_ids[]"]').forEach(function (checkbox) {
+      checkbox.checked = checked;
+    });
+  });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initialize);
   else initialize();
 }());

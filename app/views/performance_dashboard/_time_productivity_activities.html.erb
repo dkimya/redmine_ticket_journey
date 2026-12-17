@@ -16,7 +16,11 @@
           <label><%= check_box_tag 'productivity_activity_ids[]', id, @productivity_activity_ids.include?(id), id: nil %> <%= name %></label>
         <% end %>
       </fieldset>
-      <p><%= submit_tag 'Apply activities', name: nil %> · <%= link_to 'Show all activities', performance_dashboard_path(@project, **context, productivity_activity_view: chart_id, anchor: chart_id) %></p>
+      <p>
+        <button type="button" data-productivity-activity-selection="all">Select all</button>
+        <button type="button" data-productivity-activity-selection="none">Select none</button>
+        <%= submit_tag 'Apply activities', name: nil %>
+      </p>
     <% end %>
   <% end %>
   <p><strong>Activities:</strong> <%= @productivity_activity_label %></p>
