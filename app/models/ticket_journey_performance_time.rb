@@ -41,7 +41,7 @@ class TicketJourneyPerformanceTime
       next unless number.finite?
 
       entry = [day.to_date, number]
-      entry << activities[activity_id] if by_activity
+      entry.concat([activities[activity_id], activity_id]) if by_activity
       result[id] << entry
       end
     result
@@ -195,7 +195,7 @@ class TicketJourneyPerformanceTime
     end
   end
 
-  def self.add_productivity!(point, row, hours)
+  def self.add_productivity!(point, row, hours, activity_hours: nil)
     return unless TicketJourneyPerformance.delivery_eligible?(row) && row[:done]
     unless row[:delivered_at]
       point[:missing_completion] += 1
@@ -208,10 +208,18 @@ class TicketJourneyPerformanceTime
       point[:count] += 1
       point[:weight] += row[:weight]
       point[:hours] += hours
+      point[:activity_hours] = point.fetch(:activity_hours, 0.0) + activity_hours unless activity_hours.nil?
     end
   end
 
   def self.finish_trend!(points)
     points.each { |point| point[:productivity] = point[:hours].positive? ? point[:weight] / point[:hours] : nil }
+  end
+
+  def self.activity_productivity(points)
+    points.map do |point|
+      hours = point.fetch(:activity_hours, point[:hours])
+      point.merge(hours: hours, productivity: hours.positive? ? point[:weight] / hours : nil)
+    end
   end
 end

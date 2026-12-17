@@ -58,5 +58,12 @@
         </tr><% end %><% end %></tbody>
       </table></div></details>
     </article>
+    <% if metric == :productivity %>
+      <% activity_series = entries.map do |entry|
+        owner = entry[:owner]
+        { key: owner.id, label: owner.name, color: performance_owner_color(owner.id), points: entry[:points] }
+      end %>
+      <%= render 'time_productivity_activities', chart_id: 'owner-productivity-activities', series: activity_series %>
+    <% end %>
   <% end %>
 </section>

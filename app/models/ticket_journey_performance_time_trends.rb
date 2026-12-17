@@ -6,8 +6,8 @@ class TicketJourneyPerformanceTimeTrends
     end
   end
 
-  def self.accumulate!(point, snapshot, ticket_hours:, owner_hours:)
-    TicketJourneyPerformanceTime.add_productivity!(point, snapshot, ticket_hours)
+  def self.accumulate!(point, snapshot, ticket_hours:, owner_hours:, activity_hours: nil)
+    TicketJourneyPerformanceTime.add_productivity!(point, snapshot, ticket_hours, activity_hours: activity_hours)
     return unless snapshot[:open] && !TicketJourneyPerformance::OPEN_EXCLUDED_STATUSES.include?(snapshot[:status_name])
 
     point[:open_count] += 1

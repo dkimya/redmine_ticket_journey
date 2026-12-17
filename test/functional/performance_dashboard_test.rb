@@ -137,12 +137,41 @@ class PerformanceDashboardTest < ActionController::TestCase
     assert_response :not_found
   end
 
+  test 'Live Time filters both activity charts on the same delivered points' do
+    issue = Issue.find(1)
+    issue.tracker.update!(name: 'Bug')
+    development = TimeEntryActivity.create!(name: 'Development for productivity')
+    testing = TimeEntryActivity.create!(name: 'Testing for productivity')
+    date = Date.new(2026, 10, 21)
+    delivery = Date.new(2026, 9, 30)
+    issue.update_columns(created_on: (delivery - 7).beginning_of_day)
+    Issue.stubs(:visible).returns(Issue.where(id: issue.id))
+    TicketJourneyPerformance.stubs(:batch_field_values).returns({ issue.id => [stub(custom_field: stub(id: 57), value: '1')] })
+    TicketJourneyPerformance.stubs(:snapshot).returns({ id: issue.id, owner_id: '1', status_name: 'Done / Closed',
+      open: false, done: true, due: delivery, weight: 8.0, missing_weight: false, delivered_at: delivery, started: true })
+    TicketJourneyPerformanceTime.stubs(:hours_for).returns({ issue.id => [
+      [delivery, 2.0, development.name, development.id], [delivery, 3.0, testing.name, testing.id]
+    ] })
+
+    get :index, params: { project_id: @project.identifier, owner_id: '1', tab: 'time', as_of: date.iso8601,
+      filter_productivity_activities: '1', productivity_activity_ids: [development.id],
+      productivity_activity_view: 'owner-productivity-activities' }
+
+    assert_response :success
+    assert_select '#owner-productivity-activities[open]', count: 1
+    assert_select '.performance-productivity-activities circle[aria-label$="4 points/h"]', count: 2
+    assert_select ".performance-productivity-activities input[value='#{development.id}'][checked]", count: 2
+    assert_select ".performance-productivity-activities input[value='#{testing.id}'][checked]", count: 0
+    assert_select '.performance-time-productivity > svg circle[aria-label*="1.600 points/hour"]', count: 1
+  end
+
   test 'live Time renders paired hours, monthly productivity and exact exclusion drill down' do
     issue = Issue.find(1)
     issue.tracker.update!(name: 'Bug')
     date = Date.new(2026, 10, 21)
+    issue.update_columns(created_on: (date - 7).beginning_of_day)
     Issue.expects(:visible).at_least_once.returns(Issue.where(id: issue.id))
-    Issue.any_instance.stubs(:visible_custom_field_values).returns([stub(custom_field: stub(id: 57), value: '1')])
+    TicketJourneyPerformance.stubs(:batch_field_values).returns({ issue.id => [stub(custom_field: stub(id: 57), value: '1')] })
     Issue.any_instance.stubs(:start_date).returns(nil)
     snapshot = { id: issue.id, owner_id: '1', status_name: 'In Progress', open: true,
       done: false, due: date + 2, weight: 8.0, missing_weight: false,
@@ -151,12 +180,14 @@ class PerformanceDashboardTest < ActionController::TestCase
     TicketJourneyPerformanceTime.stubs(:hours_for).returns({ issue.id => [[date, 3.0]] })
     get :index, params: { project_id: @project.identifier, owner_id: '1', tab: 'time', as_of: date.iso8601 }
     assert_response :success
-    assert_select '.performance-time-productivity tbody tr', count: 5
+    assert_select '.performance-time-productivity .performance-trend-values tbody tr', count: 5
     assert_select '.performance-time-cards', count: 2
     assert_select '.performance-time-owner-trends .performance-time-owner-chart', count: 3
-    assert_select '.performance-time-owner-trends svg', count: 3
-    assert_select '.performance-time-owner-trends [data-leaderboard-toggle]', count: 3
-    assert_select '.performance-time-owner-trends tbody tr', count: 15
+    assert_select '.performance-time-owner-chart svg', count: 3
+    assert_select '.performance-time-owner-chart [data-leaderboard-toggle]', count: 3
+    assert_select '.performance-time-owner-chart tbody tr', count: 15
+    assert_select 'details.performance-productivity-activities > summary', text: 'Points per hour by activity', count: 2
+    assert_select 'details.performance-productivity-activities[open]', count: 0
     assert_select '.performance-owner-change-note', count: 1
     assert_select '.performance-header p', text: /Open ticket time analysis/
     assert_select '.performance-header p', text: /Planned report/, count: 0

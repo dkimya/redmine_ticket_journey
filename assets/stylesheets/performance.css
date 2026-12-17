@@ -579,6 +579,9 @@
 :is(.performance-assessment, .performance-variance-example).performance-return-warning { color: #985000; }
 :is(.performance-assessment, .performance-variance-example).performance-return-negative { color: #b42336; }
 .performance-planned-effort { margin: 0 0 16px; }
+.performance-productivity-activities { margin: 16px 0 0; }
+.performance-productivity-activities > summary { cursor: pointer; font-weight: 700; }
+.performance-productivity-activity-options { display: flex; flex-wrap: wrap; gap: 8px 16px; }
 .performance-spent-summary{display:grid;grid-template-columns:minmax(0,2fr) auto 14px minmax(0,3fr);align-items:center;gap:8px}
 .performance-spent-summary>strong{white-space:nowrap;align-self:start}
 .performance-spent-equals{color:#627f9e;font-size:18px}

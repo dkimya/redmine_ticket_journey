@@ -232,4 +232,22 @@ class TicketJourneyPerformanceTimeTest < ActiveSupport::TestCase
     assert_equal [eligible], review[:sets]['time_delivered']
     assert_equal [9, 10], review[:sets]['time_delivered_excluded'].map { |item| item[:id] }
   end
+
+  test 'activity productivity changes only the denominator of eligible deliveries' do
+    points = TicketJourneyPerformanceTime.trend_points(Date.new(2026, 10, 21))
+    point = points.last
+    delivered = row(done: true, status_name: 'Done / Closed', delivered_at: point[:date])
+    TicketJourneyPerformanceTime.add_productivity!(point, delivered, 6.0, activity_hours: 2.0)
+    TicketJourneyPerformanceTime.add_productivity!(point, delivered.merge(id: 2), 4.0, activity_hours: 0.0)
+    TicketJourneyPerformanceTime.add_productivity!(point, delivered.merge(id: 3, missing_weight: true), 5.0, activity_hours: 3.0)
+    TicketJourneyPerformanceTime.finish_trend!(points)
+
+    filtered = TicketJourneyPerformanceTime.activity_productivity(points).last
+    assert_equal [2, 16.0, 2.0, 8.0], filtered.values_at(:count, :weight, :hours, :productivity)
+    assert_equal [10.0, 1.6], point.values_at(:hours, :productivity)
+    all_activities = point.except(:activity_hours)
+    assert_equal [10.0, 1.6], TicketJourneyPerformanceTime.activity_productivity([all_activities]).first.values_at(:hours, :productivity)
+    no_hours = point.merge(activity_hours: 0.0)
+    assert_equal [16.0, 0.0, nil], TicketJourneyPerformanceTime.activity_productivity([no_hours]).first.values_at(:weight, :hours, :productivity)
+  end
 end

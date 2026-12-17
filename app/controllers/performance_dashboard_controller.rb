@@ -90,6 +90,7 @@ class PerformanceDashboardController < ApplicationController
     @delivery_trend = !@return_mode && !@time_mode && !@metric ? TicketJourneyPerformance.delivery_trend_points(@date) : nil
     @time_trend = @time_mode && !@metric ? TicketJourneyPerformanceTime.trend_points(@date) : nil
     @time_owner_trends = requested_owners.to_h { |id| [id, TicketJourneyPerformanceTimeTrends.points(@date)] } if @time_trend
+    prepare_productivity_activity_filter if @time_trend
     prepare_work_rework(requested_owners, @date) if @time_trend
     @calendar = TicketJourney::WorkingCalendar.new(@settings) if @time_mode
     @time_owner_hours = {}
@@ -159,17 +160,20 @@ class PerformanceDashboardController < ApplicationController
           end
           if @time_trend
             classified_hours = nil
+            entries = time_entries.fetch(issue.id, [])
+            activity_entries = @productivity_activity_filter && entries.select { |_day, _hours, _name, id| @productivity_activity_filter.include?(id) }
             @time_trend.each_with_index do |point, point_index|
               snapshot = TicketJourneyPerformance.snapshot(issue, point[:date], statuses,
                 history: history.fetch(issue.id, []), visible_values: visible_values,
                 owner_value: visible_values.find { |value| value.custom_field.id == 57 }&.value.to_s)
               next unless snapshot && requested_set.include?(snapshot[:owner_id])
-              hours = time_projects[issue.project_id] ? TicketJourneyPerformanceTime.spent(time_entries[issue.id], point[:date]) : nil
-              TicketJourneyPerformanceTime.add_productivity!(point, snapshot, hours)
+              hours = time_projects[issue.project_id] ? TicketJourneyPerformanceTime.spent(entries, point[:date]) : nil
+              activity_hours = hours && activity_entries && TicketJourneyPerformanceTime.spent(activity_entries, point[:date])
+              TicketJourneyPerformanceTime.add_productivity!(point, snapshot, hours, activity_hours: activity_hours)
               owner_entries = owner_hours.fetch([issue.id, snapshot[:owner_id].to_i], [])
               owner_spent = time_projects[issue.project_id] ? TicketJourneyPerformanceTime.spent(owner_entries, point[:date]) : nil
               TicketJourneyPerformanceTimeTrends.accumulate!(@time_owner_trends.fetch(snapshot[:owner_id])[point_index],
-                snapshot, ticket_hours: hours, owner_hours: owner_spent)
+                snapshot, ticket_hours: hours, owner_hours: owner_spent, activity_hours: activity_hours)
               if @work_rework_months.any? && TicketJourneyPerformanceReturns.eligible?(snapshot)
                 classified_hours ||= TicketJourneyWorkRework.classify(issue, history[issue.id], statuses, @date, time_entries[issue.id])
                 TicketJourneyWorkRework.add!(@work_rework_months.fetch(snapshot[:owner_id]).fetch(point[:date]),
@@ -1129,6 +1133,24 @@ class PerformanceDashboardController < ApplicationController
       TicketJourneyPerformanceTimeTrends.finish!(points, time_visible: visible_time_projects.any?)
       { owner: owner, points: points }
     end
+  end
+
+  def prepare_productivity_activity_filter
+    activities = TimeEntryActivity.where(project_id: nil).or(TimeEntryActivity.where(project_id: performance_project_ids))
+    activities_by_name = activities.order(:name, :id).pluck(:name, :id).group_by(&:first)
+    @productivity_activities = activities_by_name.map { |name, rows| [name, rows.first.last] }
+    ids = @productivity_activities.map(&:last)
+    requested = Array(params[:productivity_activity_ids]).map(&:to_s).to_set
+    @productivity_activity_ids = ids
+    @productivity_activity_label = 'All activities'
+    return unless params[:filter_productivity_activities] == '1'
+
+    selected = @productivity_activities.select { |_name, id| requested.include?(id.to_s) }
+    @productivity_activity_ids = selected.map(&:last)
+    return if @productivity_activity_ids == ids
+
+    @productivity_activity_label = selected.empty? ? 'None selected' : selected.map(&:first).join(', ')
+    @productivity_activity_filter = selected.flat_map { |name, _id| activities_by_name.fetch(name).map(&:last) }.to_set
   end
 
   def alphabetical_owners(users)

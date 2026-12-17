@@ -1,0 +1,62 @@
+<% activity_series = series.map { |entry| entry.merge(points: TicketJourneyPerformanceTime.activity_productivity(entry[:points])) } %>
+<% dates = activity_series.first[:points].map { |point| point[:date] } %>
+<% plot = dates.each_index.map { |index| activity_series.to_h { |entry| [entry[:key], entry[:points][index][:productivity]] } } %>
+<% geometry = performance_leaderboard_geometry(plot, keys: activity_series.map { |entry| entry[:key] }, scale_values: [], percent: false) %>
+<% context = performance_time_params(time_sort: @time_sort, time_direction: @time_direction) %>
+<details id="<%= chart_id %>" class="performance-productivity-activities"<%= ' open' if params[:productivity_activity_view] == chart_id %>>
+  <summary>Points per hour by activity</summary>
+  <p>Uses the same delivered tickets and points as the chart above. Only visible hours logged by all contributors in the selected activities count. Zero selected hours gives N/A.</p>
+  <%= form_tag performance_dashboard_path(@project, anchor: chart_id), method: :get do %>
+    <%= render 'ad_hoc_context', context: context %>
+    <%= hidden_field_tag :filter_productivity_activities, '1', id: nil %>
+    <%= hidden_field_tag :productivity_activity_view, chart_id, id: nil %>
+    <% if @productivity_activities.any? %>
+      <fieldset class="performance-productivity-activity-options"><legend>Activity types</legend>
+        <% @productivity_activities.each do |name, id| %>
+          <label><%= check_box_tag 'productivity_activity_ids[]', id, @productivity_activity_ids.include?(id), id: nil %> <%= name %></label>
+        <% end %>
+      </fieldset>
+      <p><%= submit_tag 'Apply activities', name: nil %> · <%= link_to 'Show all activities', performance_dashboard_path(@project, **context, productivity_activity_view: chart_id, anchor: chart_id) %></p>
+    <% end %>
+  <% end %>
+  <p><strong>Activities:</strong> <%= @productivity_activity_label %></p>
+  <div class="performance-leaderboard" data-performance-leaderboard>
+    <div class="performance-leaderboard-layout">
+      <div class="autoscroll">
+        <svg class="performance-trend-chart performance-leaderboard-chart" viewBox="0 0 860 285" role="img" aria-labelledby="<%= chart_id %>-title">
+          <title id="<%= chart_id %>-title">Delivered complexity points per logged hour for the selected activities</title>
+          <%= performance_y_axis_title('points/h') %>
+          <% geometry[:ticks].each do |tick| %>
+            <% y = 235 - tick / geometry[:maximum] * 200 %>
+            <line class="performance-trend-grid" x1="90" x2="770" y1="<%= y %>" y2="<%= y %>" />
+            <text x="78" y="<%= y + 5 %>" text-anchor="end"><%= number_with_precision(tick, precision: 3, strip_insignificant_zeros: true) %></text>
+          <% end %>
+          <% dates.each_with_index do |date, index| %><text x="<%= geometry[:series].first[index][:x] %>" y="268" text-anchor="middle"><%= date.strftime('%b %Y') %></text><% end %>
+          <% activity_series.each_with_index do |entry, index| %>
+            <g class="performance-trend-series" data-leaderboard-series="<%= entry[:key] %>" style="stroke:<%= entry[:color] %>;fill:<%= entry[:color] %>">
+              <% coordinates = geometry[:series][index] %>
+              <% coordinates.each_cons(2) do |left, right| %><% if left[:y] && right[:y] %><line x1="<%= left[:x] %>" y1="<%= left[:y] %>" x2="<%= right[:x] %>" y2="<%= right[:y] %>" /><% end %><% end %>
+              <% coordinates.each do |coordinate| %><% next unless coordinate[:y] %>
+                <% point = entry[:points][coordinate[:index]]; label = "#{entry[:label]} — #{format_date(point[:date])} · #{number_with_precision(point[:productivity], precision: 3, strip_insignificant_zeros: true)} points/h" %>
+                <circle cx="<%= coordinate[:x] %>" cy="<%= coordinate[:y] %>" r="5" tabindex="0" role="img" aria-label="<%= label %>"><title><%= label %></title></circle>
+              <% end %>
+            </g>
+          <% end %>
+        </svg>
+      </div>
+      <div class="performance-leaderboard-legend" aria-label="Activity chart lines">
+        <% activity_series.each do |entry| %>
+          <button type="button" data-leaderboard-toggle="<%= entry[:key] %>" data-owner-name="<%= entry[:label] %>" aria-pressed="true" aria-label="Hide <%= entry[:label] %> line"><span class="performance-leaderboard-swatch" style="border-color:<%= entry[:color] %>" aria-hidden="true"></span><span><%= entry[:label] %></span></button>
+        <% end %>
+      </div>
+    </div>
+  </div>
+  <div class="autoscroll"><table class="list performance-productivity-activity-values">
+    <thead><tr><th scope="col">Series</th><th scope="col">Month end</th><th scope="col">Delivered tickets</th><th scope="col">Delivered points</th><th scope="col">Selected activity hours</th><th scope="col">Points/h</th></tr></thead>
+    <tbody>
+      <% activity_series.each do |entry| %><% entry[:points].each do |point| %>
+        <tr><th scope="row"><%= entry[:label] %></th><td><%= format_date(point[:date]) %></td><td><%= point[:count] %></td><td><%= performance_number(point[:weight]) %></td><td><%= performance_time_hours(point[:hours]) %></td><td><%= point[:productivity].nil? ? 'N/A' : number_with_precision(point[:productivity], precision: 3, strip_insignificant_zeros: true) %></td></tr>
+      <% end %><% end %>
+    </tbody>
+  </table></div>
+</details>

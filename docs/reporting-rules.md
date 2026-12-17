@@ -159,6 +159,12 @@ does not change calculations or other charts. These charts do not assign ranks.
    stay in the denominator. No open tickets or any contributing ticket with no
    time-view permission gives N/A rather than silently averaging a subset.
 
+The individual and combined Live Time productivity charts include a collapsed
+activity comparison. It keeps the delivered ticket set and weights, and counts
+visible hours in the selected activity types from every contributor on those
+tickets. All activities are selected by default and reproduce the main charts.
+A selection with zero hours shows N/A.
+
 Current owner/weight policies and historical status reconstruction stay in force.
 Time entries use booked user, not entry creator, and spent_on, not created_on.
 Weekly logs are independently queried across all scoped tickets; the two ticket
