@@ -11,9 +11,11 @@
     <dl class="performance-time-measures">
       <dt>Planned effort to date</dt><dd><strong><%= planned_hours %></strong></dd>
     </dl>
-    <p><strong>Planned effort per ticket</strong> = <%= owner ? 'owner estimate' : 'PM estimate' %> × schedule elapsed %.<br>Total planned effort is the sum across qualifying tickets.</p>
-    <p><strong>Schedule elapsed %</strong> = (working days from Start Date through the report date ÷ working days from Start Date through Due Date) × 100, capped at 100%. Both ranges include their start and end dates and count only scheduled working days.</p>
-    <% if owner %><p><strong>Owner estimate</strong> = PM estimate × the configured <%= performance_number(@live_owner_share) %>% owner share.</p><% end %>
+    <div class="performance-planned-effort-guide">
+      <p><strong>Planned effort per ticket</strong> = <%= owner ? 'owner estimate' : 'PM estimate' %> × schedule elapsed %.<br>Total planned effort is the sum across qualifying tickets.</p>
+      <p><strong>Schedule elapsed %</strong> = (working days from Start Date through the report date ÷ working days from Start Date through Due Date) × 100, capped at 100%. Both ranges include their start and end dates and count only scheduled working days.</p>
+      <% if owner %><p><strong>Owner estimate</strong> = PM estimate × the configured <%= performance_number(@live_owner_share) %>% owner share.</p><% end %>
+    </div>
     <% if qualifying.any? && report[:planned].positive? %>
       <details class="performance-planned-effort"><summary>How planned effort was calculated</summary>
         <p>Each row combines tickets with the same schedule elapsed percentage. Calculations use unrounded values.</p>

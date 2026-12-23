@@ -579,6 +579,10 @@
 :is(.performance-assessment, .performance-variance-example).performance-return-warning { color: #985000; }
 :is(.performance-assessment, .performance-variance-example).performance-return-negative { color: #b42336; }
 .performance-planned-effort { margin: 0 0 16px; }
+.performance-planned-effort-guide { font-size: .9em; line-height: 1.45; }
+.performance-planned-effort-guide p { margin: 8px 0; }
+.performance-time-variance-grid .performance-planned-effort-guide strong { font-size: inherit; }
+.performance-planned-effort > summary { font-size: .9em; }
 .performance-productivity-activities { margin: 16px 0 0; }
 .performance-productivity-activities > summary { cursor: pointer; font-weight: 700; }
 .performance-productivity-activity-options { display: flex; flex-wrap: wrap; gap: 8px 16px; }
