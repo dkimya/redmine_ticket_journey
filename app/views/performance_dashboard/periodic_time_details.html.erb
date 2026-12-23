@@ -23,7 +23,7 @@
             <%= completion ? format_date(completion) : 'No qualifying completion' %><br>
             <small>Created: <%= row[:created_date] ? format_date(row[:created_date]) : 'Unavailable' %></small><br>
             <small>First Ticket To Do: <%= row[:ticket_todo_on] ? format_date(row[:ticket_todo_on]) : 'Unavailable' %></small><br>
-            <small>To Do for Current Owner: <%= row[:owner_todo_on] ? format_date(row[:owner_todo_on]) : 'Unavailable' %></small><br>
+            <small>To Do for Current Owner: <%= row[:owner_todo_on] ? format_date(row[:owner_todo_on]) : 'Unavailable' %><%= ' (reassignment date)' if row[:owner_todo_inferred] %></small><br>
             Ticket Total DTC: <%= TicketJourneyPeriodicTime.calendar_duration(row[:ticket_todo_on], completion) || 'N/A' %><br>
             Last Owner DTC: <%= TicketJourneyPeriodicTime.calendar_duration(row[:owner_todo_on], completion) || 'N/A' %>
           </td>

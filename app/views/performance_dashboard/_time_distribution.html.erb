@@ -1,6 +1,6 @@
 <% report = @time_report; prefix = priority ? 'time_priority' : 'time_age'; population = report[:sets][priority ? 'time_priority' : 'time_open']; counts = 4.times.map { |index| report[:sets]["#{prefix}_#{index}"].size }; aged = counts.sum; excluded = population.size - aged %>
 <section class="performance-section">
-  <h3><span class="performance-step"><%= priority ? 2 : 1 %></span> <%= priority ? 'Priority Tickets' : 'Ticket' %> Age Distribution (Open Tickets) <%= performance_tip('Calendar days from the first recorded To Do during the current owner’s uninterrupted assignment through the As of Date. Pauses count. Age buckets exclude Ongoing tickets and tickets without usable owner To Do history.') %></h3>
+  <h3><span class="performance-step"><%= priority ? 2 : 1 %></span> <%= priority ? 'Priority Tickets' : 'Ticket' %> Age Distribution (Open Tickets) <%= performance_tip('Calendar days from the first recorded To Do during the current owner’s uninterrupted assignment through the As of Date. An eligible reassignment while already in To Do supplies the start date if the previous owner has verified no logged entries. Pauses count. Age buckets exclude Ongoing tickets and tickets without usable owner To Do history.') %></h3>
   <div class="performance-return-distribution">
     <div class="performance-time-chart">
       <div class="performance-donut" role="img" aria-label="<%= population.size %> total tickets, <%= aged %> age-eligible; exact values in adjacent table" style="background:<%= performance_time_gradient(counts) %>"><div>

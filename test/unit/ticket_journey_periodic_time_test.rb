@@ -73,6 +73,69 @@ class TicketJourneyPeriodicTimeTest < ActiveSupport::TestCase
     assert_nil TicketJourneyPeriodicTime.completion_history(ticket, closed_before_handoff, statuses, @last)[:owner_todo_on]
   end
 
+  test 'already To-Do handoff supplies owner date only with verified absence of previous owner time' do
+    statuses = { '1' => stub(name: 'New'), '2' => stub(name: 'To-Do'), '3' => stub(name: 'Done / Closed'), '4' => stub(name: 'In Progress') }
+    detail = TicketJourneyPerformance::HistoryDetail
+    journal = TicketJourneyPerformance::HistoryJournal
+    handoff = journal.new(2, @first.in_time_zone, [detail.new('cf', '57', '2', '1')])
+    todo = journal.new(1, (@first - 3).in_time_zone, [detail.new('attr', 'status_id', '1', '2')])
+    closed = journal.new(4, (@first + 2).in_time_zone, [detail.new('attr', 'status_id', '2', '3')])
+    entries = [todo, handoff, closed]
+    ticket = row(1)
+
+    history = TicketJourneyPeriodicTime.completion_history(ticket, entries, statuses, @last, logged_owner_ids: Set['3'])
+    assert_equal @first, history[:owner_todo_on]
+    assert history[:owner_todo_inferred]
+    assert_equal @first, history[:current_owner_todo_on]
+    assert history[:current_owner_todo_inferred]
+    assert_equal @first - 3, history[:ticket_todo_on]
+    assert_equal 2.0, report([ticket.merge(history)])[:metrics]['owner_dtc'][:actual]
+
+    [nil, Set['2']].each do |logged_owners|
+      unknown = TicketJourneyPeriodicTime.completion_history(ticket, entries, statuses, @last, logged_owner_ids: logged_owners)
+      assert_nil unknown[:owner_todo_on]
+      assert_nil unknown[:current_owner_todo_on]
+    end
+
+    before = TicketJourneyPeriodicTime.completion_history(ticket, entries, statuses, @first - 1, logged_owner_ids: Set.new)
+    assert_nil before[:current_owner_todo_on]
+    on_handoff = TicketJourneyPeriodicTime.completion_history(ticket, entries, statuses, @first, logged_owner_ids: Set.new)
+    assert_equal @first, on_handoff[:current_owner_todo_on]
+
+    explicit = journal.new(3, (@first + 1).in_time_zone, [detail.new('attr', 'status_id', '4', '2')])
+    later = TicketJourneyPeriodicTime.completion_history(ticket, entries + [explicit], statuses, @last, logged_owner_ids: Set.new)
+    assert_equal @first + 1, later[:owner_todo_on]
+    refute later[:owner_todo_inferred]
+
+    started = journal.new(5, (@first - 1).in_time_zone, [detail.new('attr', 'status_id', '2', '4')])
+    in_progress = TicketJourneyPeriodicTime.completion_history(ticket, entries + [started], statuses, @last, logged_owner_ids: Set.new)
+    assert_nil in_progress[:owner_todo_on]
+  end
+
+  test 'handoff time verification uses all work dates and refuses partial visibility' do
+    detail = TicketJourneyPerformance::HistoryDetail.new('cf', '57', '2', '1')
+    journal = TicketJourneyPerformance::HistoryJournal.new(1, @first.in_time_zone, [detail])
+    project = stub(id: 1)
+    restricted_project = stub(id: 2)
+    issues = [stub(id: 1, project_id: 1, project: project), stub(id: 2, project_id: 2, project: restricted_project),
+      stub(id: 3, project_id: 1, project: project)]
+    history = { 1 => [journal], 2 => [journal], 3 => [journal] }
+    user = stub(admin?: false)
+    User.stubs(:current).returns(user)
+    user.stubs(:allowed_to?).with(:view_time_entries, project).returns(true)
+    user.stubs(:allowed_to?).with(:view_time_entries, restricted_project).returns(true)
+    user.stubs(:roles_for_project).with(project).returns([stub(allowed_to?: true, time_entries_visibility: 'all')])
+    user.stubs(:roles_for_project).with(restricted_project).returns([stub(allowed_to?: true, time_entries_visibility: 'own')])
+    scope = mock
+    TimeEntry.expects(:visible).with(user).returns(scope)
+    scope.expects(:where).with(issue_id: [1, 3]).returns(scope)
+    scope.expects(:where).with('time_entries.spent_on <= ?', @last).returns(scope)
+    scope.expects(:distinct).returns(scope)
+    scope.expects(:pluck).with(:issue_id, :user_id).returns([[3, 2]])
+
+    assert_equal({ 1 => Set.new, 3 => Set['2'] }, TicketJourneyPeriodicTime.verified_logged_owners(issues, history, @last))
+  end
+
   test 'unfinished expectation hours reconcile and remain in efficiency denominator' do
     unfinished = row(2, done: false, status_name: 'In Progress', delivered_at: nil, current_open: true,
       estimate: 20.0, weight: 8.0, owner_logs: { '1' => [[@first + 2, 6.0]] })

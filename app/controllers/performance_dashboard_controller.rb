@@ -122,6 +122,7 @@ class PerformanceDashboardController < ApplicationController
         field_values = TicketJourneyPerformance.batch_field_values(batch, field_ids: @return_mode ? [57, 66, 70] : [57, 70])
         if @time_mode && @metric != 'owner_changes'
           time_entries = TicketJourneyPerformanceTime.hours_for(batch.map(&:id), @date, by_activity: !@metric)
+          logged_owners = TicketJourneyPeriodicTime.verified_logged_owners(batch, history, @time_month || @date)
           if !@metric || (!@ad_hoc && %w[time_overdue time_sv time_balance].include?(@metric))
             owner_hours = TicketJourneyPerformanceTime.owner_hours_for(batch.map(&:id), requested_owners, @date, by_day: true)
           end
@@ -188,8 +189,9 @@ class PerformanceDashboardController < ApplicationController
           next unless row
           if requested_set.include?(row[:owner_id])
             if @time_mode
-              owner_dates = TicketJourneyPeriodicTime.completion_history(row, history.fetch(issue.id, []), statuses, snapshot_date)
-              row.merge!(owner_dates.slice(:current_owner_todo_on, :owner_todo_on))
+              owner_dates = TicketJourneyPeriodicTime.completion_history(row, history.fetch(issue.id, []), statuses, snapshot_date,
+                logged_owner_ids: logged_owners[issue.id])
+              row.merge!(owner_dates.slice(:current_owner_todo_on, :owner_todo_on, :current_owner_todo_inferred, :owner_todo_inferred))
               row = TicketJourneyPerformanceTime.enrich(row, issue, snapshot_date, @calendar, time_entries[issue.id],
                 time_projects[issue.project_id], time_daily_hours(row[:owner_id]))
               if owner_hours
@@ -711,6 +713,7 @@ class PerformanceDashboardController < ApplicationController
         else
           TicketJourneyPeriodicTickets.history_for(selected_batch.map(&:id), @period_end)
         end
+        logged_owners = TicketJourneyPeriodicTime.verified_logged_owners(selected_batch, history, @period_end) if @periodic_time
         monthly_hours = nil
         if @monthly_efficiency
           monthly_start = @monthly_efficiency.keys.first.beginning_of_month
@@ -740,7 +743,8 @@ class PerformanceDashboardController < ApplicationController
               @periodic_project_time_permissions.fetch(issue.project_id, false), !owner_value.nil?)
             if selected.include?(owner)
               journals = history.fetch(issue.id, [])
-              row.merge!(TicketJourneyPeriodicTime.completion_history(row, journals, statuses, @period_end))
+              row.merge!(TicketJourneyPeriodicTime.completion_history(row, journals, statuses, @period_end,
+                logged_owner_ids: logged_owners[issue.id]))
               row[:planning_history] = journals if @metric == 'reassigned' && row[:reassignments].any?
             end
             if monthly_hours && selected.include?(owner) && row[:time_allowed] && row[:estimate] && !row[:missing_weight]

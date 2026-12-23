@@ -90,11 +90,43 @@ class TicketJourneyPeriodicTime
     finite_sum(estimated_hours * owner_share / 100.0) unless owner_share.nil?
   end
 
-  def self.completion_history(row, history, statuses, report_end)
+  # An empty set is evidence of no entries only for a viewer who can see all
+  # time entries in the ticket's project. Missing keys mean unverified coverage.
+  def self.verified_logged_owners(issues, history, report_end)
+    user = User.current
+    candidates = issues.select do |issue|
+      history.fetch(issue.id, []).any? do |journal|
+        journal.created_on.in_time_zone.to_date <= report_end && journal.details.any? do |detail|
+          owner_change?(detail) && detail.old_value.present? && detail.value.present?
+        end
+      end
+    end
+    permissions = candidates.map(&:project).uniq(&:id).to_h do |project|
+      full_visibility = user.allowed_to?(:view_time_entries, project) &&
+        (user.admin? || user.roles_for_project(project).any? do |role|
+          role.allowed_to?(:view_time_entries) && role.time_entries_visibility == 'all'
+        end)
+      [project.id, full_visibility]
+    end
+    owners = candidates.select { |issue| permissions[issue.project_id] }.to_h { |issue| [issue.id, Set.new] }
+    return owners if owners.empty?
+
+    TimeEntry.visible(user).where(issue_id: owners.keys).where('time_entries.spent_on <= ?', report_end)
+      .distinct.pluck(:issue_id, :user_id).each { |issue_id, user_id| owners.fetch(issue_id).add(user_id.to_s) }
+    owners
+  end
+
+  def self.completion_history(row, history, statuses, report_end, logged_owner_ids: nil)
     ordered = history.sort_by { |journal| [journal.created_on, journal.id] }
     first_change = ordered.lazy.flat_map(&:details).find { |detail| owner_change?(detail) }
     owner = first_change ? first_change.old_value.to_s : row[:owner_id]
+    first_status_change = ordered.lazy.flat_map(&:details).find do |detail|
+      detail.property == 'attr' && detail.prop_key == 'status_id' && detail.old_value.to_s != detail.value.to_s
+    end
+    status = first_status_change ? statuses[first_status_change.old_value.to_s]&.name.to_s.strip : row[:status_name]
     first_ticket_todo = first_owner_todo = ticket_todo_at_completion = owner_todo_at_completion = nil
+    reassigned_todo = nil
+    owner_todo_inferred = false
     reassignments = []
 
     ordered.each do |journal|
@@ -105,8 +137,12 @@ class TicketJourneyPeriodicTime
       changes.each do |detail|
         owner = detail.value.to_s
         first_owner_todo = nil
+        reassigned_todo = nil
         if detail.old_value.present?
           reassignments << { day: day, journal_id: journal.id, old_id: detail.old_value.to_s, new_id: owner }
+          if owner.present? && status == 'To-Do' && logged_owner_ids && !logged_owner_ids.include?(detail.old_value.to_s)
+            reassigned_todo = day
+          end
         end
       end
       journal.details.each do |detail|
@@ -120,13 +156,16 @@ class TicketJourneyPeriodicTime
           end
           if status == 'Done / Closed' && statuses[detail.old_value.to_s]&.name.to_s.strip != status && day == row[:delivered_at]
             ticket_todo_at_completion = first_ticket_todo
-            owner_todo_at_completion = owner == row[:owner_id] ? first_owner_todo : nil
+            owner_todo_at_completion = owner == row[:owner_id] ? (first_owner_todo || reassigned_todo) : nil
+            owner_todo_inferred = owner_todo_at_completion.present? && first_owner_todo.nil?
           end
         end
       end
     end
+    current_owner_todo = (first_owner_todo || reassigned_todo) if owner.present? && owner == row[:owner_id]
     { ticket_todo_on: ticket_todo_at_completion, owner_todo_on: owner_todo_at_completion,
-      current_owner_todo_on: (first_owner_todo if owner.present? && owner == row[:owner_id]),
+      owner_todo_inferred: owner_todo_inferred, current_owner_todo_on: current_owner_todo,
+      current_owner_todo_inferred: current_owner_todo.present? && first_owner_todo.nil?,
       reassignments: reassignments }
   end
 

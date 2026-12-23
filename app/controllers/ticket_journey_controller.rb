@@ -60,7 +60,7 @@ class TicketJourneyController < ApplicationController
   AGING_CALCULATION_OPTIONS = {
     'development' => {
       label: 'Current owner aging (owner To Do to today)',
-      description: 'Calendar days since the first recorded To Do in the current Ticket Owner’s uninterrupted assignment. Tickets without usable owner To Do history are excluded from this view.'
+      description: 'Calendar days since the first recorded To Do in the current Ticket Owner’s uninterrupted assignment or an eligible reassignment while already in To Do. Tickets without a usable start date are excluded from this view.'
     },
     'planning' => {
       label: 'Planning aging (created to first To-Do)',
@@ -3342,13 +3342,15 @@ class TicketJourneyController < ApplicationController
     issues.each_slice(TicketJourneyPerformance::BATCH_SIZE) do |batch|
       history = TicketJourneyPerformance.history_for(batch.map(&:id), date, include_owner_tenure: true)
       values = TicketJourneyPerformance.batch_field_values(batch, field_ids: [TICKET_OWNER_CF_ID])
+      logged_owners = TicketJourneyPeriodicTime.verified_logged_owners(batch, history, date)
       batch.each do |issue|
         next unless TicketJourneyPerformance.aging_eligible?(issue.status&.name)
         owner = values.fetch(issue.id).find { |value| value.custom_field.id == TICKET_OWNER_CF_ID }&.value.to_s
         next if owner.blank?
 
         closure = issue.closed_on.in_time_zone.to_date if completed
-        timing = TicketJourneyPeriodicTime.completion_history({ owner_id: owner, delivered_at: closure }, history.fetch(issue.id, []), statuses, date)
+        timing = TicketJourneyPeriodicTime.completion_history({ owner_id: owner, delivered_at: closure, status_name: issue.status&.name },
+          history.fetch(issue.id, []), statuses, date, logged_owner_ids: logged_owners[issue.id])
         todo_on = completed ? timing[:owner_todo_on] : timing[:current_owner_todo_on]
         ages[issue.id] = TicketJourneyPeriodicTime.calendar_duration(todo_on, closure || date)
       end

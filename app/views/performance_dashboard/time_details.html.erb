@@ -13,7 +13,7 @@
   <p><%= link_to '← Back to Performance Time', performance_dashboard_path(@project, **performance_time_params(time_month: nil)), data: { performance_back: true } %></p>
   <p><strong><%= @owner_label %></strong> · As of <%= format_date(@date) %> · <%= @detail_count %> matching tickets across all pages.</p>
   <% if @time_month %><p>Productivity month: <%= format_date(@time_month.beginning_of_month) %> – <%= format_date(@time_month) %>. Status and visible logged hours use this month-end; current owner and complexity weight apply. Tickets with no recorded completion are listed for investigation without assuming delivery within this month.</p><% end %>
-  <p>Owner Age counts calendar days from To Do for the current owner through the snapshot date for open tickets. Last Owner DTC uses the same starting rule through closure for completed tickets. Missing owner To Do history gives N/A. Hours include visible direct entries through the snapshot date.</p>
+  <p>Owner Age counts calendar days from To Do for the current owner through the snapshot date for open tickets. Last Owner DTC uses the same starting rule through closure for completed tickets. An eligible reassignment while already in To Do supplies the start date if the previous owner has verified no logged entries. Missing usable owner To Do history gives N/A. Hours include visible direct entries through the snapshot date.</p>
   <%= form_tag performance_dashboard_path(@project), method: :get do %>
     <%= render 'ad_hoc_context' if @ad_hoc %>
     <% performance_owner_params.each do |key, value| %><% Array(value).each do |id| %><%= hidden_field_tag(key == :owner_ids ? 'owner_ids[]' : 'owner_id', id, id: nil) %><% end %><% end %>
@@ -36,7 +36,7 @@
         <tr>
           <td><%= link_to "##{issue.id}", issue_path(issue) %></td><td><%= issue.subject %></td><td><%= issue.project.name %></td><td><%= row[:owner_name] %></td><td><%= row[:status_name] %></td><td><%= row[:start_date] ? format_date(row[:start_date]) : 'Missing' %></td><td><%= row[:due] ? format_date(row[:due]) : 'Missing' %></td>
           <% if overdue_detail %><td><%= (@date - row[:due]).to_i %></td><% end %>
-          <td><%= row[:age] || 'N/A' %><% if todo_on %><br><small>Owner To Do: <%= format_date(todo_on) %></small><% end %></td><td><%= row[:missing_weight] ? 'Unavailable' : performance_number(row[:weight]) %></td><td><%= row[:delivered_at] ? format_date(row[:delivered_at]) : 'Not recorded' %></td><td><%= performance_time_hours(row[:estimate]) %></td><td><%= performance_time_hours(row[:spent]) %></td>
+          <td><%= row[:age] || 'N/A' %><% if todo_on %><br><small>Owner To Do: <%= format_date(todo_on) %><%= ' (reassignment date)' if @time_month ? row[:owner_todo_inferred] : row[:current_owner_todo_inferred] %></small><% end %></td><td><%= row[:missing_weight] ? 'Unavailable' : performance_number(row[:weight]) %></td><td><%= row[:delivered_at] ? format_date(row[:delivered_at]) : 'Not recorded' %></td><td><%= performance_time_hours(row[:estimate]) %></td><td><%= performance_time_hours(row[:spent]) %></td>
           <% if variance_detail %><td><%= "#{performance_number(row[:schedule_elapsed] * 100)}%" %></td><% end %>
           <td><%= performance_time_hours(row[:planned]) %></td><td><%= row[:exclusions].empty? ? 'Schedule data usable' : row[:exclusions].join('; ') %><% if row[:early_hours].to_f.positive? %><br>Visible logged before Start Date: <%= performance_time_hours(row[:early_hours]) %><% end %></td>
           <% if deadline_audit %>
