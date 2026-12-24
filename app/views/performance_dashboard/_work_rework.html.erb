@@ -121,7 +121,7 @@
     <% end %>
   </div>
   <% review_hours = @work_rework.values.sum { |summary| calculator.total(summary, :unknown) } %>
-  <% if review_hours.positive? %>
+  <% if performance_section_visible?(:work_rework_audit) && review_hours.positive? %>
     <details>
       <summary>Review <%= hours.call(review_hours) %> pending Work / Rework classification</summary>
       <% pending_by_phase = calculator::PHASES.map do |phase|

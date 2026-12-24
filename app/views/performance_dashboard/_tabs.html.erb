@@ -16,6 +16,7 @@
 </nav>
 <nav class="performance-tabs" aria-label="Report section">
   <% [['tickets', 'Tickets'], ['returns', 'Returns'], ['time', 'Time'], ['qa', 'QA / Testers']].each do |key, label| %>
+    <% next unless performance_tab_visible?(key) %>
     <% context = performance_owner_params.merge(as_of: @date.iso8601) %>
     <% context[:tab] = key unless key == 'tickets' %>
     <% context.except!(:owner_id, :owner_ids) if key == 'qa' %>

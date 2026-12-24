@@ -255,6 +255,16 @@ module PerformanceDashboardHelper
   end
 
   def performance_drilldown_link(label, path, **options)
+    if @performance_access_level
+      query = Rack::Utils.parse_nested_query(URI.parse(path).query)
+      metric = query['qa_detail'] || query['metric']
+      if metric
+        tab = query.fetch('tab', 'tickets')
+        mode = query.fetch('dashboard_type', query['ad_hoc'] == '1' ? 'periodic' : 'live')
+        mode = query['rsd'].present? ? 'periodic' : 'live' if query['ad_hoc'] == '1' && query.key?('rsd')
+        return label.to_s unless performance_detail_visible?(metric, tab, mode)
+      end
+    end
     title = [options[:title] || 'View tickets', 'Opens in a new tab'].join(' · ')
     link_to label, path, options.merge(target: '_blank', rel: 'noopener', title: title)
   end

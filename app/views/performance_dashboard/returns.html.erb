@@ -10,6 +10,7 @@
   <p class="performance-context">Selected project and all subprojects · Visible tickets only · Open as of <%= format_date(@date) %>
     <%= performance_tip('Uses the Tickets tracker scope, current-owner attribution and historical status. New, On-Hold and closed statuses are excluded; Ongoing remains in the open population. The primary metric divides incidents by open tickets with at least one return, not all open tickets. All qualifying incidents belong to the current owner, including incidents before reassignment. Counts stop at the selected date.') %></p>
   <% if @returns %>
+    <% if performance_section_visible?(:comparisons) %>
     <details class="performance-section performance-comparison" open>
       <summary><strong>Developer comparison — <%= @selected_owners.size %> selected owner(s)</strong></summary>
       <p>Counts are tickets in each bucket. Only tickets open at the selected report date enter these actionable distributions. Consecutive counts accumulate repeats of the same source stage across successive qualifying return incidents; intermediate workflow transitions do not reset them.</p>
@@ -22,22 +23,31 @@
       </table></div>
     </details>
     <%= render 'leaderboard', entries: @leaderboard_entries if @leaderboard_entries %>
+    <% end %>
+    <% if performance_section_visible?(:audit) %>
     <%= render 'return_types' %>
+    <% end %>
     <h3 class="performance-team-heading">Combined Results for selected owners (team)</h3>
+    <% if performance_section_visible?(:distribution) %>
     <div class="performance-return-distributions">
       <%= render 'return_distribution', number: 1, title: 'Return Count Distribution (Open Tickets)', keys: %w[returns_0 returns_1 returns_2 returns_3 returns_4], labels: ['0 Return', '1 Return', '2 Returns', '3 Returns', '3+ Returns'], denominator: @returns[:open], total_metric: 'returns_open', total_label: 'Total Open Tickets' %>
       <%= render 'return_distribution', number: 2, title: 'Consecutive Return Distribution (Open Tickets)', keys: %w[repeats_1 repeats_2 repeats_3], labels: ['1 Consecutive Return', '2 Consecutive Returns', '2+ Consecutive Returns'], denominator: @returns[:with_repeats], total_metric: 'repeats_all', total_label: 'Tickets with Consecutive Returns' %>
     </div>
+    <% end %>
     <section class="performance-section">
+      <% if performance_section_visible?(:summary) %>
       <h3><span class="performance-step">3</span> Return Ticket Metric <%= performance_tip('All return incidents divided by open tickets with at least one return. This is an average incident count per returned ticket, not a percentage. No returned tickets means N/A (not applicable); incident and ticket counts remain 0. Lower is better; no new severity thresholds have been assigned.') %></h3>
       <div class="performance-return-ratios">
         <article class="performance-metric performance-return-metric"><h4>Incidents per Returned Open Ticket</h4><strong class="performance-return-value"><%= performance_number(@returns[:ratio]) %></strong><p><%= performance_return_link(@returns[:incidents], 'return_incidents') %> total return incidents</p><p><%= performance_return_link(@returns[:returned], 'return_incidents') %> open tickets with at least one return</p><p><%= performance_return_metric_note(@returns) %></p><p>Includes Merge Conflict · Lower is better</p></article>
         <%= render 'return_non_merge_metric', report: @returns, title: 'Non-Merge Incidents per Returned Open Ticket', numerator_metric: 'non_merge_incidents', denominator_metric: 'non_merge_denominator', unknown_metric: 'unknown_return_reasons' %>
       </div>
       <p>The former 10%/50% thresholds do not apply to incidents per returned ticket. No replacement thresholds are assumed.</p>
+      <% end %>
+      <% if performance_section_visible?(:trends) %>
       <%= render 'return_trend', points: @return_trend if @return_trend %>
+      <% end %>
     </section>
-    <%= render 'owner_change_note' %>
+    <%= render 'owner_change_note' if performance_detail_visible?('owner_changes') %>
     <details class="performance-notes"><summary>Calculation notes</summary>
       <p>Returns are qualifying transitions into explicit Returned, using the existing tracker/stage mappings. Counts stop at the selected date. Lifetime native Return Count may include newer incidents; it is unchanged.</p>
       <p>Feedback, Feedback gives 1 consecutive repeat; Feedback, Feedback, Feedback gives 2; Feedback, Feedback, Review, Review gives 2. Each repeat after the first at the same stage adds one, accumulating across stages without resetting. Tickets with no repeats are excluded only from the consecutive-distribution denominator.</p>

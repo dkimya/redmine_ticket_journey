@@ -11,6 +11,7 @@
   <% if @time_report %>
     <% report = @time_report %>
     <% if @selected_owners.any? { |owner| !owner.active? } %><p>Includes inactive owners retained by this report link. The picker lists active users only.</p><% end %>
+    <% if performance_section_visible?(:comparisons) %>
     <% if @selected_owners.size > 1 %>
       <details class="performance-comparison" open><summary>Developer Comparison — Time</summary><div class="autoscroll"><table class="list">
         <% variance_label = @revised_live_time ? 'Ticket Effort Variance %' : 'Ticket Effort Variance (%)' %>
@@ -21,13 +22,18 @@
       </table></div></details>
     <% end %>
     <%= render 'time_owner_trends', entries: @time_trend_entries if @time_trend_entries.present? %>
+    <% end %>
     <% if @selected_owners.size > 1 %><h3 class="performance-team-heading">Combined Results for selected owners (team)</h3><% end %>
+    <% if performance_section_visible?(:age) %>
     <div class="performance-return-distributions">
       <%= render 'time_distribution', priority: false %>
       <%= render 'time_distribution', priority: true %>
     </div>
     <p><%= performance_time_link("Immediate / Hot Fix: #{report[:sets]['time_immediate'].size} open tickets", 'time_immediate') %> <%= performance_tip('Immediate priority tickets owned by the selected Ticket Owners. Urgent remains included in the broader Priority distribution. No separate Hot Fix tracker or custom-field mapping is assumed.') %></p>
+    <% end %>
+    <% if performance_section_visible?(:effort) || performance_section_visible?(:comparable_hours) %>
     <section class="performance-section">
+    <% if performance_section_visible?(:effort) %>
       <h3><span class="performance-step">3</span> <%= @revised_live_time ? 'Active Ticket Effort & Schedule Performance' : 'Estimation, Spent Time & Effort Variance (Open Tickets)' %></h3>
       <% if @revised_live_time %><p>Based on current Start Date, Due Date and PM Estimate, including for historical reports.</p><% end %>
       <% estimate_exclusions = report[:sets]['time_estimate_excluded'] %>
@@ -116,6 +122,8 @@
         </article>
       </div>
       <% end %>
+    <% end %>
+      <% if performance_section_visible?(:comparable_hours) %>
       <% sv_rows = report[:sets]['time_sv']; bars = [['PM Estimate for Active Tickets', sv_rows.sum { |row| row[:estimate] }, '#008fff'], ['Planned Effort (by report date)', report[:planned], '#009e73'], ['Visible Spent Time on Active Tickets', report[:actual], { 'performance-return-unavailable' => '#778899', 'performance-return-positive' => '#48bd82', 'performance-return-warning' => '#d98b16', 'performance-return-negative' => '#d64b4b' }.fetch(performance_time_state(report[:sv], @sv_warning))]]; bars = [bars[2], bars[1], bars[0]]; maximum = [bars.map { |bar| bar[1] }.max, 1].max %>
       <div class="performance-time-bars" role="img" aria-label="Estimate, planned effort and visible spent hours for variance contributors">
         <h4>Comparable Hours — <%= @revised_live_time ? 'Ticket Effort Variance Contributors' : 'Active Tickets (Effort Variance Contributors)' %></h4>
@@ -132,11 +140,19 @@
       <% else %>
         <p>Visible early logged work: <%= performance_time_hours(report[:early_hours]) %>. Effort variance includes qualifying tickets from their scheduled Start Date through their Due Date.</p>
       <% end %>
+      <% end %>
     </section>
+    <% end %>
+    <% if performance_section_visible?(:owner_time) %>
     <%= render 'owner_time', report: @owner_time_report if @owner_time_report %>
+    <% end %>
+    <% if performance_section_visible?(:work_rework) %>
     <%= render 'work_rework' %>
+    <% end %>
+    <% if performance_section_visible?(:productivity) %>
     <%= render 'time_productivity' if @time_trend %>
-    <%= render 'owner_change_note' %>
+    <% end %>
+    <%= render 'owner_change_note' if performance_detail_visible?('owner_changes') %>
     <details class="performance-section"><summary>Calculation notes and calendar</summary>
       <p>Working weekdays: <%= @calendar.weekdays.map { |day| Date::DAYNAMES[day] }.join(', ') %>. Organization holidays excluded: <%= @calendar.holidays.size %>. Default daily hours: <%= performance_number(@calendar.hours_per_day) %>.</p>
       <p>Open Ticket Owner Age counts calendar days from the first recorded To Do during the current owner’s uninterrupted assignment through the report date. If the ticket was already in To Do at reassignment, use the reassignment date when the new owner has no recorded To Do and full time-entry visibility confirms the previous owner had no logged entries through the As of Date. Last Owner DTC uses the same starting rule for completed tickets and ends at closure. Effort variance uses inclusive Start/Due working days and includes the full report day. Due Date must be after Start Date and the window must contain a working day. Planned effort is PM Estimate multiplied by the elapsed fraction, capped to 0–100%. Effort variance = (summed planned − summed visible actual) / summed planned × 100. Exactly zero is neutral. Overdue tickets remain in spent time and estimate totals.</p>

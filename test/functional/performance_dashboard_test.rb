@@ -533,6 +533,37 @@ class PerformanceDashboardTest < ActionController::TestCase
     assert_response :not_found
   end
 
+  test 'performance permissions gate tabs and direct drill-downs at the configured cumulative level' do
+    actor = User.find(2)
+    actor.update!(status: Principal::STATUS_ACTIVE)
+    role = Role.create!(name: 'Performance review', permissions: [:view_issues, :view_performance_time_level_2])
+    member = Member.find_or_initialize_by(project: @project, user: actor)
+    member.role_ids = [role.id]
+    member.save!
+    @request.session[:user_id] = actor.id
+    context = { project_id: @project.identifier, tab: 'time' }
+
+    get :index, params: context.except(:tab)
+    assert_response :success
+    assert_select '.performance-tabs a', text: 'Time', count: 1
+    assert_select '.performance-tabs a', text: 'Tickets', count: 0
+    get :index, params: context.merge(tab: 'tickets')
+    assert_response :forbidden
+
+    Issue.expects(:visible).never
+    get :index, params: context.merge(metric: 'time_sv', owner_id: actor.id)
+    assert_response :forbidden
+
+    # A caller cannot choose Periodic permission rules and pass Live dates
+    # to the same Ad-Hoc request.
+    settings = Setting.plugin_redmine_ticket_journey.merge('performance_detail_levels' => {
+      'time.live.time_due_today' => '3', 'time.periodic.ticket_cost' => '1'
+    })
+    Setting.plugin_redmine_ticket_journey = settings
+    get :index, params: context.merge(ad_hoc: '1', dashboard_type: 'periodic', rsd: '', metric: 'time_due_today')
+    assert_response :forbidden
+  end
+
   test 'periodic navigation is above the title and retains context without running reports' do
     Issue.expects(:visible).never
     TicketJourneyPerformance.expects(:calculate).never

@@ -1,5 +1,15 @@
 # Deployment and verification
 
+## Performance detail levels
+
+Run the plugin migrations and publish the updated plugin assets. The migration
+grants Level 3 on all four tabs to roles that previously had Performance
+Dashboard access. Review and narrow those grants in Roles and permissions.
+Configure starting levels under PMO Dashboard → Configure → Performance Dashboard
+— Detail Levels. Verify with non-admin roles at Levels 1, 2 and 3, including
+Ad-Hoc Live and Periodic links, a child project with a lower grant, restricted
+return audits and QA correction actions.
+
 ## V02HA Live Time and deadline cutoff
 
 On a configured test Redmine instance, verify standard Live Tickets, Live Time,

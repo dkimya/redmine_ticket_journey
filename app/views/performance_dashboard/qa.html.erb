@@ -15,11 +15,16 @@
     <% comparison_testers = @qa_comparison_testers %>
     <p class="performance-context">Technical QA covers Feature, Bug, and Change Request / Improvement.</p>
     <%= render 'qa_dashboard_summary', summary: @qa_summary %>
+    <% if performance_section_visible?(:comparisons) %>
     <%= render 'qa_tester_comparison', testers: comparison_testers %>
+    <% end %>
+    <% if performance_section_visible?(:totals) %>
     <%= render 'qa_dashboard_trends' if @qa_trends.present? %>
+    <% end %>
     <% task_feedback = report.task_feedback
        task_rows = report.task_feedback_by_assignee.merge(total: task_feedback)
        task_labels = { testers: 'Listed Testers', other: 'Other Assignees', unassigned: 'Unassigned', total: 'Total' } %>
+    <% if performance_section_visible?(:task_feedback) %>
     <section class="performance-section">
       <h3>Task Feedback</h3>
       <div class="autoscroll"><table class="list performance-qa-table">
@@ -39,8 +44,9 @@
         Logged hours sum visible <%= TicketJourneyQaReport::TEST_ACTIVITY %> entries by any contributor on those tasks through the cutoff.</p>
       <% if task_feedback[:time_unavailable].positive? %><p>Time access is unavailable for <%= pluralize(task_feedback[:time_unavailable], 'task') %>.</p><% end %>
     </section>
+    <% end %>
 
-    <% if comparison_testers.any? %>
+    <% if comparison_testers.any? && performance_section_visible?(:comparisons) %>
       <details class="performance-section performance-notes">
         <summary>Tester comparison details</summary>
         <p>Current QA and QA-L2 role members. The same ticket can appear for multiple testers. The full team view also includes activity by other users and items pending attribution.</p>
@@ -63,7 +69,7 @@
       </details>
     <% end %>
 
-    <% unless @period_start %>
+    <% if !@period_start && performance_section_visible?(:queue_assignees) && performance_detail_visible?('queue') %>
       <details class="performance-section performance-notes" id="qa-queue">
         <summary>Live QA queue (<%= report.queue.size %>)</summary>
         <% if report.queue.empty? %>
@@ -80,6 +86,7 @@
       </details>
     <% end %>
 
+    <% if performance_section_visible?(:comparisons) %>
     <details class="performance-section performance-notes" id="qa-tested">
       <summary>Tested tickets and Complexity Weight</summary>
       <% team_weight = report.tested.sum { |row| row[:weight].to_f } %>
@@ -93,7 +100,9 @@
       <% passed_ids = report.passes.map { |row| row[:issue].id }.to_set %>
       <ul><% report.tested.each do |row| %><li><%= qa_ticket_link(row[:issue]) %><%= ' · Passed Feedback' if passed_ids.include?(row[:issue].id) %></li><% end %></ul>
     </details>
+    <% end %>
 
+    <% if performance_section_visible?(:escape_audit) %>
     <details class="performance-section performance-notes" id="qa-bugs">
       <summary>Bug detection and Test Escapes</summary>
       <p><%= eligible_bugs.group_by { |row| row[:detected_by] || 'Unavailable' }.map { |label, rows| "#{label}: #{rows.size}" }.join(' · ') %></p>
@@ -107,7 +116,9 @@
         <% end %>
       </tbody></table>
     </details>
+    <% end %>
 
+    <% if performance_section_visible?(:false_pass_audit) %>
     <details class="performance-section performance-notes" id="qa-returns">
       <summary>False Test Pass review</summary>
       <% if @qa_tester_ids.empty? %>
@@ -156,7 +167,7 @@
             <% end %>
           </td>
           <td>
-            <% if audit.any? %>
+            <% if audit.any? && performance_section_visible?(:corrections_history) %>
               <details><summary>Correction history (<%= audit.size %>)</summary>
                 <ul><% audit.reverse_each do |record| %><li><%= record.excluded? ? 'Excluded' : 'Reinstated' %> · <%= @qa_actors[record.user_id]&.name || 'Actor unavailable' %> · <%= format_time(record.created_at) %> · <%= record.reason %></li><% end %></ul>
               </details>
@@ -180,6 +191,7 @@
       <% end %>
       </tbody></table></div>
     </details>
+    <% end %>
 
     <details class="performance-section performance-notes">
       <summary>QA testing time details</summary>

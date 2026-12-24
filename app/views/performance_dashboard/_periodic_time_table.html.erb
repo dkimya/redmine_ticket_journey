@@ -3,7 +3,7 @@
   <% table_labels = {
     'ticket_cost' => 'Closed Tickets Log Time'
   } %>
-  <tbody><% TicketJourneyPeriodicTime::METRICS.except('expected_done_hours', 'other_hours').each do |key, (label, unit, direction)| %><% entry = report[:metrics][key] %>
+  <tbody><% TicketJourneyPeriodicTime::METRICS.except('expected_done_hours', 'other_hours').each do |key, (label, unit, direction)| %><% next if key == 'ticket_cost' && !performance_section_visible?(:ticket_cost); entry = report[:metrics][key] %>
     <tr><th><%= table_labels.fetch(key, label) %> <%= performance_tip(periodic_time_metric_tip(key)) %></th>
       <td><%= unit %></td>
       <td><%= periodic_time_number(entry[:plan], key) %></td><td><%= periodic_time_link(periodic_time_number(entry[:actual], key), key, ids) %></td>

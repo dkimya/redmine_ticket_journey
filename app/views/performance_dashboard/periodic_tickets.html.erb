@@ -12,13 +12,14 @@
   <% if @periodic_report %>
     <p><strong><%= @owner_label %></strong><% if @selected_owners.any? { |owner| !owner.active? } %> · Includes inactive owners from saved selections; picker lists active users only.<% end %></p>
     <% report = @periodic_report; summaries = report[:summaries] %>
-    <% if summaries['deadline_missed'] %>
+    <% if summaries['deadline_missed'] && performance_section_visible?(:deadline) %>
       <p><%= periodic_ticket_link("Overdue at Report End Date (#{summaries['deadline_missed'][:count]})", 'deadline_missed') %>. Tickets due today have until the end of today to close. A ticket still open on its due date at a past Report End Date counts as 0 days overdue.</p>
     <% end %>
     <% if @ad_hoc_tickets %><p><%= periodic_ticket_link("Matching Tickets (#{summaries['matching'][:count]})", 'matching') %></p><% end %>
+    <% if performance_section_visible?(:plan_actual) %>
     <section class="performance-section periodic-summary">
       <h3><%= @selected_owners.size > 1 ? 'Owner Comparison and Team Results' : 'Plan / Actual Results' %></h3>
-      <% if @selected_owners.size > 1 %>
+      <% if @selected_owners.size > 1 && performance_section_visible?(:comparisons) %>
         <details><summary>Show actual results by Ticket Owner</summary>
           <div class="autoscroll"><table class="list periodic-owner-table">
             <thead><tr><th rowspan="2">Ticket Owner</th><% %w[completed other actual debt still_open].each do |key| %><th colspan="2"><%= TicketJourneyPeriodicTickets::LABELS.fetch(key) %></th><% end %></tr><tr><% 5.times do %><th>Tickets</th><th>CW</th><% end %></tr></thead>
@@ -30,7 +31,7 @@
       <details><summary>Show <%= @selected_owners.size > 1 ? 'aggregated team' : 'owner' %> plan, actual and deviations</summary>
         <div class="periodic-grid"><% [:count, :weight].each do |measure| %><div><%= render 'periodic_metric_table', report: report, measure: measure %></div><% end %></div>
       </details>
-      <% if @selected_owners.size > 1 %>
+      <% if @selected_owners.size > 1 && performance_section_visible?(:comparisons) %>
         <details><summary>Show deviations by Ticket Owner</summary>
           <div class="autoscroll"><table class="list periodic-deviation-table"><thead><tr><th>Ticket Owner</th><th>Expected Tickets</th><th>Completed Expected</th><th>Deviation</th><th>Deviation %</th><th>Expected CW</th><th>Completed Expected CW</th><th>CW Deviation</th><th>CW Deviation %</th><th>Debt at RED</th><th>Debt Deviation</th><th>Still Open Now</th><th>Current Debt Deviation</th><th>Deviation calculation</th></tr></thead>
             <tbody><% (@periodic_owners + [{ owner: nil, report: report }]).each do |entry| %><% item = entry[:report]; ids = entry[:owner] ? [entry[:owner].id.to_s] : @selected_owner_ids %>
@@ -50,9 +51,11 @@
         </details>
       <% end %>
     </section>
+    <% end %>
 
+    <% if performance_section_visible?(:expected_work) %>
     <section class="performance-section">
-      <h3>Expected Work and Actual Delivery<%= ' — Team' if @selected_owners.size > 1 %></h3>
+      <h3>Expected Work and Actual Delivery<%= ' — Team' if @selected_owners.size > 1 && performance_section_visible?(:comparisons) %></h3>
       <% [
         ['Expected Workload', %w[beginning planned hotfix expected], ['+', '+', '=']],
         ['Delivery Status of Expected Work', %w[expected completed debt], ['=', '+']],
@@ -77,11 +80,15 @@
         </div>
       <% end %>
       <p>Other Done assessment: <span class="performance-good"><%= periodic_summary_link(report, 'extra_other', :count) %> Extra Work tickets</span> · <%= periodic_summary_link(report, 'unplanned_other', :count) %> Unplanned Work tickets. Assessed per owner; raw Other Done deviation stays P−A.</p>
+      <% if performance_section_visible?(:breakdown) %>
       <details><summary>Show newly introduced scheduled workload</summary><p><%= periodic_ticket_link("Latest To-Do during period: #{summaries['newly_assigned'][:count]}", 'newly_assigned') %> · <%= periodic_ticket_link("Latest To-Do before period: #{summaries['earlier_assigned'][:count]}", 'earlier_assigned') %>. Includes scheduled hotfixes where applicable; these review subsets do not add to Expected Total.</p></details>
-      <p><%= link_to 'Review Other Work hours, including unfinished tickets → Periodic Time', performance_dashboard_path(@project, **periodic_ticket_params({ tab: 'time', metric: 'other_hours' })) %></p>
+      <% end %>
+      <% if performance_detail_visible?('other_hours', 'time', 'periodic') %><p><%= link_to 'Review Other Work hours, including unfinished tickets → Periodic Time', performance_dashboard_path(@project, **periodic_ticket_params({ tab: 'time', metric: 'other_hours' })) %></p><% end %>
     </section>
+    <% end %>
 
     <div class="periodic-grid">
+      <% if performance_section_visible?(:completion) %>
       <section class="performance-section">
         <h3>Expectation vs Actual</h3>
         <% [:count, :weight].each do |measure| %>
@@ -91,7 +98,9 @@
             <div class="periodic-bar-row"><span><%= TicketJourneyPeriodicTickets::LABELS[key] %></span><div class="periodic-bar-track"><%= periodic_ticket_link(content_tag(:span, '', style: "width:#{summaries[key][measure] * 100.0 / maximum}%;", class: "periodic-bar-fill periodic-#{key}"), key, @selected_owner_ids, 'aria-label': "#{TicketJourneyPeriodicTickets::LABELS[key]}: #{performance_number(summaries[key][measure])}") %></div><b><%= periodic_summary_link(report, key, measure) %></b></div>
           <% end %>
         <% end %>
+        <% if performance_section_visible?(:breakdown) %>
         <details><summary>Show details table</summary><%= render 'periodic_metric_table', report: report, measure: :count %><%= render 'periodic_metric_table', report: report, measure: :weight %></details>
+        <% end %>
       </section>
       <section class="performance-section">
         <h3>Completion of Expected Work</h3>
@@ -101,10 +110,14 @@
           <div><p>Completed: <%= periodic_summary_link(report, 'completed', :count) %> tickets · <%= periodic_summary_link(report, 'completed', :weight) %> CW</p><p>Remaining: <%= periodic_summary_link(report, 'debt', :count) %> tickets · <%= periodic_summary_link(report, 'debt', :weight) %> CW</p><p>Weight completion: <strong><%= weight_ratio.nil? ? 'N/A' : "#{performance_number(weight_ratio)}%" %></strong></p></div>
         </div>
         <p>Other Done is excluded from both completion percentages. Unverified completion history remains unresolved in Debt at RED; see data quality below.</p>
+        <% if performance_section_visible?(:breakdown) %>
         <details><summary>Show completion details</summary><table class="list"><thead><tr><th>Metric</th><th>Tickets</th><th>CW</th></tr></thead><tbody><% %w[expected completed debt].each do |key| %><tr><th><%= TicketJourneyPeriodicTickets::LABELS[key] %></th><td><%= periodic_summary_link(report, key, :count) %></td><td><%= periodic_summary_link(report, key, :weight) %></td></tr><% end %></tbody></table></details>
+        <% end %>
       </section>
+      <% end %>
     </div>
 
+    <% if performance_section_visible?(:debt) %>
     <section class="performance-section">
       <h3>Debt Summary</h3>
       <p>Of <%= periodic_summary_link(report, 'debt', :count) %> unresolved expected tickets at RED, <%= periodic_summary_link(report, 'still_open', :count) %> are still open as of <%= format_date(Date.current) %>. Current follow-up can change after RED.</p>
@@ -119,25 +132,34 @@
           </div>
         <% end %>
       </div><% end %></div>
+      <% if performance_section_visible?(:breakdown) %>
       <details><summary>Show debt details</summary><table class="list"><thead><tr><th>Metric</th><th>Tickets</th><th>CW</th></tr></thead><tbody><% %w[beginning debt still_open].each do |key| %><tr><th><%= TicketJourneyPeriodicTickets::LABELS[key] %></th><td><%= periodic_summary_link(report, key, :count) %></td><td><%= periodic_summary_link(report, key, :weight) %></td></tr><% end %></tbody></table></details>
+      <% end %>
     </section>
+    <% end %>
 
-    <% if @selected_owners.size > 1 %><%= render 'periodic_owner_results' %><% end %>
+    <% if performance_section_visible?(:comparisons) %>
+    <% if @selected_owners.size > 1 && performance_section_visible?(:comparisons) %><%= render 'periodic_owner_results' %><% end %>
+    <% end %>
+    <% if performance_section_visible?(:team_trends) %>
     <div class="periodic-grid"><% [:count, :weight].each do |measure| %>
       <%= render 'periodic_trend', chart_key: "team-#{measure}", title: "Expected vs Completed — #{measure == :count ? 'Tickets' : 'Complexity Weight'}", measure: measure, series: periodic_trend_series(report, measure) %>
     <% end %></div>
-    <% if @selected_owners.size > 1 %>
+    <% end %>
+    <% if @selected_owners.size > 1 && performance_section_visible?(:comparisons) %>
       <% [:count, :weight].each do |measure| %>
         <%= render 'periodic_trend', chart_key: "owners-#{measure}", title: "Individual Owner Trends — #{measure == :count ? 'Tickets' : 'Complexity Weight'}", measure: measure, series: @periodic_owners.flat_map { |entry| periodic_trend_series(entry[:report], measure, [entry[:owner].id.to_s], owner: entry[:owner]) } %>
       <% end %>
     <% end %>
 
+    <% if performance_section_visible?(:coverage) %>
     <section class="performance-section periodic-data-quality"><h3>Data Quality and Scope</h3>
       <% audit_metrics = %w[extraordinary missing_weight missing_todo missing_assignment missing_due missing_completion excluded excluded_during_period archived_on_hold_period] %>
       <% audit_metrics -= %w[excluded excluded_during_period] if @ad_hoc_tickets %>
       <% audit_metrics.each do |key| %><p><%= periodic_ticket_link("#{TicketJourneyPeriodicTickets::LABELS[key]}: #{summaries[key][:count]}", key) %></p><% end %>
       <p>Missing To-Do, due dates and completion evidence remain visible for correction. <% unless @ad_hoc_tickets %>Current status exclusions remove tickets from the package; in-period exclusions have a separate audit list. <% end %>Expected = Completed + Debt. Extraordinary changes can alter past reports. Missing weights retain ticket counts.</p>
     </section>
+    <% end %>
   <% else %>
     <p class="nodata">Select Ticket Owner(s), choose the report period, and click Apply.</p>
   <% end %>

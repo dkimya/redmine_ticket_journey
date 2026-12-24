@@ -3,17 +3,29 @@ class PerformanceDashboardController < ApplicationController
   before_action :authorize
   menu_item :performance_dashboard
   helper :queries
+  helper_method :performance_tab_visible?, :performance_section_visible?, :performance_detail_visible?
 
   def index
     @ad_hoc = params[:ad_hoc] == '1'
     @dashboard_type = params[:dashboard_type].presence || (@ad_hoc ? 'periodic' : 'live')
     return render_404 unless %w[live periodic].include?(@dashboard_type)
-    @performance_tab = params[:tab].presence || 'tickets'
-    return render_404 unless %w[tickets returns time qa].include?(@performance_tab)
+    @performance_tab = params[:tab].presence || TicketJourney::PerformanceAccess::TABS.keys.find { |tab| performance_tab_visible?(tab) }
+    return render_403 unless @performance_tab
+    return render_404 unless TicketJourney::PerformanceAccess::TABS.key?(@performance_tab)
+    @performance_access_level = performance_level(@performance_tab)
+    return render_403 if @performance_access_level.zero?
+
     @ad_hoc_tickets = @ad_hoc && @performance_tab == 'tickets'
     prepare_ad_hoc_report if @ad_hoc
-    return render_qa if @performance_tab == 'qa'
     @metric = params[:metric].presence
+    qa_detail = params[:qa_detail].presence if @performance_tab == 'qa'
+    detail = @performance_tab == 'qa' ? qa_detail : @metric
+    if detail
+      required = TicketJourney::PerformanceAccess.detail_level(performance_access_settings, @performance_tab, @dashboard_type, detail)
+      return render_404 unless required
+      return render_403 if @performance_access_level < required
+    end
+    return render_qa if @performance_tab == 'qa'
     return render_404 if @metric == 'matching' && !@ad_hoc_tickets
     return render_404 if @metric == 'deadline_missed' && (@ad_hoc || @dashboard_type != 'periodic' || @performance_tab != 'tickets')
     @periodic_tickets = @dashboard_type == 'periodic' && @performance_tab == 'tickets'
@@ -348,7 +360,9 @@ class PerformanceDashboardController < ApplicationController
   end
 
   def qa_correction
-    return render_403 unless User.current.allowed_to?(:view_performance_dashboard, @project)
+    @performance_tab = 'qa'
+    @performance_access_level = performance_level('qa')
+    return render_403 unless performance_section_visible?(:false_pass_audit) && performance_detail_visible?('false_passes')
 
     issue = Issue.visible(User.current).where(project_id: performance_project_ids)
       .joins(:tracker).where(trackers: { name: TicketJourneyQaReport::TECHNICAL_TRACKERS }).find(params[:issue_id])
@@ -606,7 +620,11 @@ class PerformanceDashboardController < ApplicationController
   end
 
   def qa_correction_allowed?(issue)
-    User.current.allowed_to?(:view_performance_dashboard, issue.project) &&
+    level = TicketJourney::PerformanceAccess.granted_level(User.current, issue.project, 'qa')
+    required = [TicketJourney::PerformanceAccess.section_level(performance_access_settings, 'qa', :false_pass_audit),
+      TicketJourney::PerformanceAccess.detail_level(performance_access_settings, 'qa', 'shared', 'false_passes')].max
+    level >= required &&
+      performance_section_visible?(:false_pass_audit) && performance_detail_visible?('false_passes') &&
       User.current.allowed_to?(:manage_qa_scoring_corrections, @project) &&
       User.current.allowed_to?(:manage_qa_scoring_corrections, issue.project)
   end
@@ -1096,7 +1114,9 @@ class PerformanceDashboardController < ApplicationController
       @detail_title = 'Time Difference Contributors'
     end
     @group_by = TicketJourneyPerformance::DETAIL_GROUPS.key?(params[:group_by]) ? params[:group_by] : nil
-    @sort = %w[id age due spent].include?(params[:sort]) ? params[:sort] : (@metric == 'time_overdue' ? 'due' : 'id')
+    sort_keys = %w[id age due]
+    sort_keys << 'spent' if performance_section_visible?(:owner_time)
+    @sort = sort_keys.include?(params[:sort]) ? params[:sort] : (@metric == 'time_overdue' ? 'due' : 'id')
     @direction = params[:direction] == 'desc' ? 'desc' : 'asc'
     names = @selected_owners.to_h { |owner| [owner.id.to_s, owner.name] }
     records = @time_report[:sets].fetch(@metric).map { |row| row.merge(owner_name: names[row[:owner_id]]) }
@@ -1244,7 +1264,37 @@ class PerformanceDashboardController < ApplicationController
   # project objects. Visibility and Issue.visible still apply independently.
   # A subquery avoids duplicate tickets/users belonging to multiple memberships.
   def performance_project_ids
-    Project.visible(User.current).where('projects.lft >= ? AND projects.rgt <= ?', @project.lft, @project.rgt).select(:id)
+    scope = Project.visible(User.current).where('projects.lft >= ? AND projects.rgt <= ?', @project.lft, @project.rgt)
+    return scope.select(:id) if !@performance_tab || User.current.admin?
+
+    # Use the same project population for summaries and drill-downs. A report
+    # opened at the parent must not increase access to a child's data.
+    ids = @performance_project_access_ids ||= scope.select do |project|
+      TicketJourney::PerformanceAccess.granted_level(User.current, project, @performance_tab) >= @performance_access_level
+    end.map(&:id)
+    scope.where(id: ids).select(:id)
+  end
+
+  def performance_access_settings
+    @performance_access_settings ||= Setting.plugin_redmine_ticket_journey
+  end
+
+  def performance_level(tab)
+    (@performance_levels ||= {})[tab] ||= TicketJourney::PerformanceAccess.granted_level(User.current, @project, tab)
+  end
+
+  def performance_tab_visible?(tab)
+    performance_level(tab).positive?
+  end
+
+  def performance_section_visible?(section)
+    required = TicketJourney::PerformanceAccess.section_level(performance_access_settings, @performance_tab, section)
+    required && @performance_access_level >= required
+  end
+
+  def performance_detail_visible?(metric, tab = @performance_tab, mode = @dashboard_type)
+    required = TicketJourney::PerformanceAccess.detail_level(performance_access_settings, tab, mode, metric)
+    required && performance_level(tab) >= required
   end
 
   def find_project

@@ -8,6 +8,35 @@
   <% end %>
   <p>Only public monthly target fields are shown to non-administrators. Monthly employee targets are separate from the shared delivery percentage. No Extra Tasks adjustment applies.</p>
 </fieldset>
+<fieldset><legend>Performance Dashboard — Detail Levels</legend>
+  <% access = TicketJourney::PerformanceAccess %>
+  <% roles = Role.order(:position).to_a %>
+  <% content_for :header_tags do %><%= javascript_include_tag 'performance_role_matrix', plugin: 'redmine_ticket_journey', defer: true %><% end %>
+  <p>Assign a starting level to each report section and drill-down. Change role grants under Administration → Roles and permissions. Level 2 includes Level 1. Level 3 includes both lower levels.</p>
+  <p>Changing a level shows which role grants meet the new requirement. Embedded content also requires access to its parent section. Ad-Hoc filters, date ranges and sorting inherit their report’s rules.</p>
+  <% access::TABS.each do |tab, title| %>
+    <% role_levels = roles.map do |role|
+      level = access::LEVELS.reverse_each.find { |number| role.permissions.include?(access.permission(tab, number)) }.to_i
+      { name: role.name, level: level }
+    end %>
+    <details data-performance-role-levels="<%= role_levels.to_json %>">
+      <summary><%= title %></summary>
+      <table class="list">
+        <thead><tr><th scope="col">Report or drill-down</th><th scope="col">Required detail level</th></tr></thead>
+        <tbody>
+          <% access.catalog(tab).each do |key, label, default| %>
+            <% id = "detail-level-#{key.tr('.', '-')}" %>
+            <tr>
+              <th scope="row"><%= label_tag id, label, class: 'inline' %></th>
+              <% saved = access.configured_level(settings, key, default) %>
+              <td><%= select_tag "settings[#{access::SETTING}][#{key}]", options_for_select(access::LEVELS.map { |level| ["Level #{level}#{' (default)' if level == default}", level] }, saved), id: id, data: { saved_level: saved } %><output aria-live="polite"></output></td>
+            </tr>
+          <% end %>
+        </tbody>
+      </table>
+    </details>
+  <% end %>
+</fieldset>
 <fieldset><legend>Periodic Time — Targets</legend>
   <p>Default targets are 7 days for Ticket Total DTC, 3 days for Priority Ticket Total DTC and 90% for the Development to Total Ticket Time Estimation Ratio. Current settings also apply to past reports.</p>
   <p><%= label_tag 'settings_performance_periodic_last_owner_dtc_target', 'Last Owner DTC target (calendar days)' %><%= number_field_tag 'settings[performance_periodic_last_owner_dtc_target]', settings['performance_periodic_last_owner_dtc_target'], id: 'settings_performance_periodic_last_owner_dtc_target', min: 0, step: 'any' %> Leave blank to use the Ticket Total DTC target.</p>

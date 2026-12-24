@@ -1,5 +1,6 @@
 <% sets = summary[:sets]; periodic = @period_start.present? %>
 <% available_roles = @qa_available_roles %>
+<% if performance_section_visible?(:queue_totals) %>
 <section class="performance-section">
   <h3><%= periodic ? 'Tickets Closed During the Report Period' : 'Open Work' %></h3>
   <div class="autoscroll"><table class="list performance-qa-table">
@@ -12,7 +13,9 @@
     </tbody>
   </table></div>
 </section>
+<% end %>
 
+<% if performance_section_visible?(:workflow) %>
 <section class="performance-section">
   <h3>Test Workflow</h3>
   <div class="autoscroll"><table class="list performance-qa-table performance-qa-workflow">
@@ -46,7 +49,9 @@
     <% if available_roles.size < TicketJourneyQaDashboardSummary::ROLES.size %>Verdict totals show N/A for a role none of the selected testers holds.<% end %>
     Close to due date covers the report date through the next three calendar days.</p>
 </section>
+<% end %>
 
+<% if performance_section_visible?(:totals) %>
 <section class="performance-section">
   <h3>Test Score</h3>
   <% components = [
@@ -73,7 +78,9 @@
   <% unless @qa_report.detected_field %><p>Bug credit is unavailable until there is one issue custom field named Detected By. The score includes only available components.</p><% end %>
   <% if sets[:found].any? { |row| row[:credit].nil? } %><p><%= sets[:found].count { |row| row[:credit].nil? } %> QA Bugs have no usable CW.</p><% end %>
 </section>
+<% end %>
 
+<% if performance_section_visible?(:time_summary) %>
 <section class="performance-section">
   <h3>Time</h3>
   <div class="autoscroll"><table class="list performance-qa-table">
@@ -97,3 +104,4 @@
   <p>Duration runs from recorded gate entry to verdict<%= ', or through the report date for tickets still waiting' unless periodic %>. Logged hours follow the tester who booked them across both roles<%= ', including hours logged before the reporting period on its closed tickets' if periodic %>. Processed CW/h divides distinct ticket CW by matching testing hours on those tickets.</p>
   <% if @qa_report.time_unavailable.positive? %><p><%= @qa_report.time_unavailable %> scoped tickets lack time-view permission.</p><% end %>
 </section>
+<% end %>

@@ -19,6 +19,18 @@ The same filters apply to charts and drill-downs, including the independent
 Live Time logged-hours trend and the QA Task Feedback section. Detail column
 and grouping options affect only the displayed list.
 
+## Performance role access
+
+Each Performance tab has its own cumulative Levels 1–3 in Redmine's project
+role permissions. The Detail Levels catalog in plugin settings sets the minimum
+level for each registered report section and drill-down. Live, Periodic and
+Ad-Hoc use the same policy for equivalent content. Direct drill-down requests,
+including the handoff to the Issues list, require access to that drill-down.
+Native Issues access continues to use Redmine permissions. Report results use
+visible projects where the viewer has at least the same tab level as on the
+report project, so opening a parent report cannot grant extra detail on a child.
+QA scoring corrections additionally require the separate correction permission.
+
 ## QA pilot
 
 Live uses visible open tickets at the selected date, with Feedback and Final Check

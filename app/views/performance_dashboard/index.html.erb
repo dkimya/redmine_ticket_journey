@@ -15,10 +15,13 @@
   <% if @report %>
     <% unless @ad_hoc %><p>Tickets due today have until the end of today to close. A ticket still open on its due date at a past As of Date counts as 0 days overdue.</p><% end %>
     <% if @ad_hoc_tickets %><p><%= performance_detail_link("Matching Tickets (#{@report[:detail_sets]['matching'].size})", 'matching') %></p><% end %>
+    <% if performance_section_visible?(:comparisons) %>
     <%= render 'comparison' %>
     <%= render 'leaderboard', entries: @leaderboard_entries if @leaderboard_entries %>
+    <% end %>
     <h3 class="performance-team-heading">Combined Results for selected owners (team)</h3>
     <% groups = @report[:groups]; total_weight = TicketJourneyPerformance.weight(groups.first) %>
+    <% if performance_section_visible?(:open) %>
     <section class="performance-section">
       <% open_scope_note = @ad_hoc_tickets ? 'Includes matching tickets that were open at the report date.' : 'New and On-Hold at the selected report date are excluded from open-ticket counts, weights, breakdowns, and Due Soon. Other non-closed statuses, including Pending and Ongoing, remain included.' %>
       <h3><span class="performance-step">1</span> Open Tickets <%= performance_tip("#{open_scope_note} Stopped means Pending only and is a subset of Total Open Tickets. Missing due dates are included in Not Overdue; due today is not overdue. Not Touched means the ticket has not been In Progress by the report date. Logged time, comments, and later workflow stages alone do not establish Started. Earlier In Progress history, including before reassignment, still counts.") %></h3>
@@ -66,6 +69,8 @@
       </div>
       <p class="performance-weight-note">Weight percentages use only usable recorded weights across all open tickets. Ongoing tickets do not require complexity weight and are excluded from missing-weight counts.</p>
     </section>
+    <% end %>
+    <% if performance_section_visible?(:delivery) %>
     <section class="performance-section">
       <% delivery_scope_note = @ad_hoc_tickets ? 'All matching tickets due by the report date count toward the due total.' : 'Archived and Ongoing tickets at the selected report date are excluded from all Section 2 counts and weights, including the due denominator.' %>
       <h3><span class="performance-step">2</span> Delivery Metrics (All Tickets Due by Date) <%= performance_tip("Cumulative delivery uses tickets with a current due date on or before the report date. #{delivery_scope_note} The numerator includes only those tickets in Done / Closed at that date. Reopened tickets are not counted as done. No due date means excluded from both delivery ratios. Each ticket counts once.") %></h3>
@@ -94,12 +99,15 @@
         <% end %>
       </div>
     </section>
+    <% end %>
     <% if @delivery_trend %>
+      <% if performance_section_visible?(:team_trends) %>
       <div class="performance-ticket-trends">
         <section class="performance-section"><%= render 'delivery_trend', points: @delivery_trend %></section>
         <section class="performance-section"><%= render 'monthly_delivery_trend', points: @delivery_trend %></section>
       </div>
-      <%= render 'owner_change_note' %>
+      <% end %>
+      <%= render 'owner_change_note' if performance_detail_visible?('owner_changes') %>
     <% end %>
     <details class="performance-notes"><summary>Calculation notes and data quality</summary>
       <p>Both monthly metrics use <%= format_date(@report[:monthly_start_date]) %> through <%= format_date(@report[:monthly_end_date]) %>, the three completed calendar months before the selected date's month. Totals are divided by 3 even when a month has no deliveries, then by <%= @selected_owners.size %> selected owner(s) for per-owner actuals. Account creation and ticket Start dates are not used. Open-ticket and cumulative delivery ratios retain their existing date rules, including older backlog due by the report date.</p>

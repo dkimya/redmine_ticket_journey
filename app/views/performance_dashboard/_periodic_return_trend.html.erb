@@ -1,9 +1,9 @@
 <% adjusted = metric_key == :adjusted_ratio; metric_title = adjusted ? 'Non-Merge Return Metric' : 'Return Ticket Metric'; chart_id = adjusted ? 'periodic-non-merge-trend-title' : 'periodic-return-trend-title'; contributor_metric = adjusted ? 'trend_non_merge' : 'trend_returned' %>
-<% entries = [{ owner: nil, report: @periodic_return_report }] + (@selected_owners.size > 1 ? @periodic_return_owners : []) %>
+<% entries = [{ owner: nil, report: @periodic_return_report }] + (@selected_owners.size > 1 && performance_section_visible?(:comparisons) ? @periodic_return_owners : []) %>
 <% points = @periodic_return_report[:trends]; keys = entries.map { |entry| entry[:owner]&.id.to_s.presence || 'team' } %>
 <% plot = points.each_index.map { |index| entries.each_with_index.to_h { |entry, position| [keys[position], entry[:report][:trends][index][metric_key]] } } %>
 <% geometry = performance_leaderboard_geometry(plot, keys: keys, scale_values: [], percent: false) %>
-<% multi_owner = @selected_owners.size > 1 %>
+<% multi_owner = entries.size > 1 %>
 <% heading = "#{metric_title} Trend — #{multi_owner ? 'Done Tickets (in Expected Work)' : 'Expected Done Tickets'}" %>
 <section class="performance-section performance-leaderboard periodic-return-trend" data-performance-leaderboard>
   <% if adjusted %>
