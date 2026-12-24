@@ -8,7 +8,7 @@
 <div class="performance-page periodic-page periodic-returns">
   <%= render 'header', page_title: 'Periodic Performance — Returns' %>
   <p class="periodic-provisional"><strong>Returns calculation rules have been confirmed.</strong> Expected Done Tickets match Periodic Tickets' Completed from Expectation. Return counts use full recorded history through RED, including earlier incidents. Trends group these tickets by completion period. <a href="#periodic-return-rules">Read the rules</a>.</p>
-  <p class="performance-context">Current Ticket Owner · Visible project hierarchy and tickets · Same tracker scope and current-status exclusions as Periodic Tickets · Metric includes Merge Conflict</p>
+  <p class="performance-context">Current Ticket Owner · Visible projects and tickets outside closed branches · Same tracker scope and current-status exclusions as Periodic Tickets · Metric includes Merge Conflict</p>
   <% if @periodic_return_report %>
     <% result = @periodic_return_report; total = result[:total] %>
     <p><strong><%= @owner_label %></strong><% if @selected_owners.any? { |owner| !owner.active? } %> · Includes inactive owners from saved selections; picker lists active users only.<% end %></p>

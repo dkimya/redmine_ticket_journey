@@ -30,6 +30,30 @@ class PerformanceDashboardTest < ActionController::TestCase
     assert_response 422
   end
 
+  test 'Performance modes keep active branches and exclude all descendants of closed projects' do
+    active = Project.create!(name: 'Active branch', identifier: 'active-performance-branch', parent: @project)
+    active_leaf = Project.create!(name: 'Active leaf', identifier: 'active-performance-leaf', parent: active)
+    closed = Project.create!(name: 'Closed branch', identifier: 'closed-performance-branch', parent: @project)
+    closed_leaf = Project.create!(name: 'Active beneath closed', identifier: 'closed-performance-leaf', parent: closed)
+    closed.update_column(:status, Project::STATUS_CLOSED)
+    closed_leaf.enabled_module_names |= ['ticket_journey']
+
+    retained = [@project.id, active.id, active_leaf.id]
+    modes = [{}, { dashboard_type: 'periodic' }, { ad_hoc: '1', rsd: '' }, { ad_hoc: '1' }]
+    modes.each do |mode|
+      get :index, params: { project_id: @project.identifier }.merge(mode)
+      assert_response :success
+      ids = @controller.send(:performance_project_ids).pluck(:id)
+      assert_equal retained, retained & ids
+      assert_empty [closed.id, closed_leaf.id] & ids
+      assert_select '.performance-context', text: /subprojects outside closed branches/
+    end
+
+    get :index, params: { project_id: closed_leaf.identifier }
+    assert_response :success
+    assert_empty @controller.send(:performance_project_ids).pluck(:id)
+  end
+
   test 'Ad-Hoc Live Tickets keeps query filters on the snapshot and its drill-down' do
     issue = Issue.find(1)
     issue.tracker.update!(name: 'Bug')

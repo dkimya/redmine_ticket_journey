@@ -457,7 +457,7 @@ class PerformanceDashboardController < ApplicationController
     @ad_hoc_issue_ids ||= begin
       query = @query.dup
       query.add_filter('subproject_id', '*') unless query.has_filter?('subproject_id')
-      query.base_scope.reselect('issues.id')
+      query.base_scope.where(issues: { project_id: performance_project_ids }).reselect('issues.id')
     end
   end
 
@@ -1265,6 +1265,16 @@ class PerformanceDashboardController < ApplicationController
   # A subquery avoids duplicate tickets/users belonging to multiple memberships.
   def performance_project_ids
     scope = Project.visible(User.current).where('projects.lft >= ? AND projects.rgt <= ?', @project.lft, @project.rgt)
+    # Include the candidate itself in the ancestor check. Looking outside the
+    # selected subtree also covers a report opened directly on a closed branch.
+    scope = scope.where(<<~SQL, Project::STATUS_CLOSED)
+      NOT EXISTS (
+        SELECT 1 FROM projects closed_branch
+        WHERE closed_branch.status = ?
+          AND closed_branch.lft <= projects.lft
+          AND closed_branch.rgt >= projects.rgt
+      )
+    SQL
     return scope.select(:id) if !@performance_tab || User.current.admin?
 
     # Use the same project population for summaries and drill-downs. A report

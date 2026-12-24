@@ -9,7 +9,7 @@
 <div class="performance-page">
   <%= render 'header', page_title: 'QA / Testers' %>
 
-  <p class="performance-context"><%= @period_start ? 'Tickets completed in the reporting period' : 'Open tickets at the end of the selected date' %> · <%= @qa_tester_ids.any? ? 'Visible projects where the selected testers hold a QA role' : 'Visible tickets in this project and its subprojects' %>.</p>
+  <p class="performance-context"><%= @period_start ? 'Tickets completed in the reporting period' : 'Open tickets at the end of the selected date' %> · <%= @qa_tester_ids.any? ? 'Visible projects outside closed branches where the selected testers hold a QA role' : 'Visible tickets in this project and its subprojects outside closed branches' %>.</p>
   <% if (report = @qa_report) %>
     <% eligible_bugs = report.bugs.reject { |row| TicketJourneyQaReport::REJECTED_BUGS.include?(row[:status]) } %>
     <% comparison_testers = @qa_comparison_testers %>
