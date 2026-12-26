@@ -51,6 +51,9 @@ module TicketJourney
     def validate_performance_time_settings
       return unless name == 'plugin_redmine_ticket_journey' && value.is_a?(Hash)
       config = value
+      unless TicketJourney::DeveloperAward.valid_config?(TicketJourney::DeveloperAward.config(config))
+        errors.add(:base, 'Developer of the Month: weights must be positive and sum to 100; targets and eligibility limits must be valid and ordered, and minimum tickets/score must be nonnegative (score at most 100).')
+      end
       activity_ids = Array(config['performance_periodic_development_activity_ids']).map(&:to_s).reject(&:blank?).uniq
       if activity_ids.any? && (activity_ids.any? { |id| !id.match?(/\A[1-9]\d*\z/) } || TicketJourney::PerformanceSettings.development_activities.where(id: activity_ids).count != activity_ids.size)
         errors.add(:base, 'Development activity mapping must use existing activities named Development.')

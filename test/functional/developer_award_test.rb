@@ -1,0 +1,67 @@
+require File.expand_path('../test_helper', __dir__)
+
+class DeveloperAwardTest < ActionController::TestCase
+  tests PerformanceDashboardController
+  fixtures :all
+
+  setup do
+    @project = Project.find(1)
+    @project.enabled_module_names |= ['ticket_journey']
+    @actor = User.find(2)
+    @actor.update!(status: Principal::STATUS_ACTIVE)
+    @role = Role.create!(name: 'Award review', permissions: [:view_issues, :view_time_entries,
+      :view_performance_tickets_level_3, :view_performance_returns_level_3, :view_performance_time_level_3])
+    member = Member.find_or_initialize_by(project: @project, user: @actor)
+    member.role_ids = [@role.id]
+    member.save!
+    @request.session[:user_id] = @actor.id
+    Setting.plugin_redmine_ticket_journey = {}
+  end
+
+  test 'ordinary performance access never grants confidential report or CSV' do
+    Issue.expects(:visible).never
+    get :index, params: { project_id: @project.identifier }
+    assert_response :success
+    assert_select 'a', text: 'Developer of the Month', count: 0
+    get :developer_award, params: { project_id: @project.identifier }
+    assert_response :forbidden
+    get :developer_award, params: { project_id: @project.identifier, owner_ids: [@actor.id], format: 'csv' }
+    assert_response :forbidden
+  end
+
+  test 'opt-in permission allows initial page but rejects current month and does not scan' do
+    @role.update!(permissions: @role.permissions | [:view_developer_of_the_month])
+    Issue.expects(:visible).never
+    TicketJourneyPeriodicTime.expects(:load_hours).never
+    get :developer_award, params: { project_id: @project.identifier }
+    assert_response :success
+    assert_select 'h2', text: /Developer of the Month/
+    assert_select 'input[name=month]'
+    assert_includes @response.headers['Cache-Control'], 'no-store'
+    get :developer_award, params: { project_id: @project.identifier, month: Date.current.strftime('%Y-%m') }
+    assert_response 422
+  end
+
+  test 'award grant does not override configured source comparison permissions' do
+    @role.permissions = [:view_issues, :view_developer_of_the_month, :view_performance_tickets_level_1]
+    @role.save!
+    Issue.expects(:visible).never
+    get :developer_award, params: { project_id: @project.identifier }
+    assert_response :forbidden
+  end
+
+  test 'parent permission does not expose a child with ordinary performance access' do
+    child = Project.create!(name: 'Award restricted child', identifier: 'award-restricted-child', parent: @project)
+    child.enabled_module_names |= ['ticket_journey']
+    Member.create!(project: child, principal: @actor, roles: [@role])
+    reviewer = Role.create!(name: 'Confidential award review', permissions: @role.permissions | [:view_developer_of_the_month])
+    member = Member.find_by!(project: @project, user: @actor)
+    member.role_ids = [reviewer.id]
+    member.save!
+    get :developer_award, params: { project_id: @project.identifier }
+    assert_response :success
+    projects = @controller.instance_variable_get(:@developer_award_project_access_ids)
+    assert_includes projects, @project.id
+    assert_not_includes projects, child.id
+  end
+end

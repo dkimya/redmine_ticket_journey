@@ -13,6 +13,9 @@
   <% end %>
   <%= link_to 'Ad-Hoc Report', performance_dashboard_path(@project, **ad_hoc_section_params(@performance_tab)),
     class: "performance-tab#{' is-active' if @ad_hoc}", aria: { current: (@ad_hoc ? 'page' : nil) } %>
+  <% if developer_award_allowed?(@project) %>
+    <%= link_to 'Developer of the Month', performance_developer_award_path(@project), class: 'performance-tab' %>
+  <% end %>
 </nav>
 <nav class="performance-tabs" aria-label="Report section">
   <% [['tickets', 'Tickets'], ['returns', 'Returns'], ['time', 'Time'], ['qa', 'QA / Testers']].each do |key, label| %>

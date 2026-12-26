@@ -1,5 +1,12 @@
 # Known issues and evidence
 
+- Developer of the Month V01HA native provisional report implemented locally with
+  an opt-in permission, shared Periodic scan, scorecards, QA flags and CSV. No
+  role grants, stored baseline or award approvals are created. The proposed
+  quality cohort and accumulated repeat interpretation are disclosed pending
+  business confirmation. Ruby/host Redmine requests, CSV access, settings saves,
+  source reconciliation, deployed visuals and query performance remain unverified.
+
 The supplied screenshot confirms Live QA renders with report results on the
 host. The follow-up layout places date filters inside the header and caps the
 queue's height, with the oldest tickets first. That layout still needs a host

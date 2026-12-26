@@ -1,5 +1,26 @@
 # Deployment and verification
 
+## Developer of the Month report
+
+Deploy the plugin and restart Redmine using the standard procedure below. This
+feature adds no migration and assigns no role permissions. The report is linked
+from Performance and has its own project-menu entry. Hadi/administrators can
+grant **View Developer of the Month (confidential)** in Administration → Roles
+and permissions, only to intended reviewers. The role also needs the configured
+Tickets, Returns and Time comparison/headline and relevant drill-down levels
+(default return-incident evidence requires Level 3), and normal issue/time
+permissions. Configure optional award weights, targets and eligibility thresholds
+in the plugin settings; this is not a grant mechanism.
+
+Test with an administrator, ordinary Performance viewer, award-only viewer,
+authorized reviewer, and a child project without the award grant. Verify both
+navigation and direct `/projects/:project_id/performance/developer_of_the_month`
+HTML/CSV requests, including invalid/current month, unselected/invalid roster,
+scope equality for source links, and incomplete time visibility. Reconcile all
+four metrics with matching Periodic tabs on the test host. Check score/pending/
+tie boundaries, QA escalation, exports and desktop/mobile presentation. Do not
+use production data for tests or treat a provisional export as official approval.
+
 ## Performance detail levels
 
 Run the plugin migrations and publish the updated plugin assets. The migration

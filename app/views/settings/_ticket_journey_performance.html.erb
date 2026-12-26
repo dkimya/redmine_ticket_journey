@@ -8,7 +8,22 @@
   <% end %>
   <p>Only public monthly target fields are shown to non-administrators. Monthly employee targets are separate from the shared delivery percentage. No Extra Tasks adjustment applies.</p>
 </fieldset>
-<fieldset><legend>Performance Dashboard — Detail Levels</legend>
+<fieldset><legend>Developer of the Month</legend>
+  <p>Confidential and opt-in. No roles receive access automatically. Grant <strong>View Developer of the Month (confidential)</strong> in Administration → Roles and permissions, alongside access to the Tickets, Returns and Time comparison sections and relevant source drill-downs (return incident evidence defaults to Level 3). Descendants require the same source access and their own award permission. Administrators retain Redmine's normal administrative access.</p>
+  <p>V01HA award settings are separate from existing dashboard targets. Weight percentages must total 100. A zero minimum ticket count or overall score disables that additional check. Changes apply to provisional reruns.</p>
+  <% award_config = TicketJourney::DeveloperAward.config(settings) %>
+  <div class="autoscroll"><table class="list"><thead><tr><th>Criterion</th><th>Weight (%)</th><th>Target</th><th>Eligibility limit</th></tr></thead><tbody>
+  <% TicketJourney::DeveloperAward::CRITERIA.each do |key, definition| %>
+    <tr><th scope="row"><%= definition[:label] %> (<%= definition[:unit] %>)</th>
+    <% %w[weight target limit].each do |field| %>
+      <% setting_key = "award_#{key}_#{field}" %>
+      <td><%= number_field_tag "settings[#{setting_key}]", award_config[setting_key]&.to_f, min: 0, max: (100 if field == 'weight' || %w[delivery quality].include?(key)), step: 'any', required: true, aria: { label: "#{definition[:label]} #{field}" } %></td>
+    <% end %></tr>
+  <% end %></tbody></table></div>
+  <p><%= label_tag 'settings_award_minimum_tickets', 'Minimum completed expected tickets' %><%= number_field_tag 'settings[award_minimum_tickets]', award_config['award_minimum_tickets']&.to_i, min: 0, step: 1, required: true %></p>
+  <p><%= label_tag 'settings_award_minimum_score', 'Minimum total award points' %><%= number_field_tag 'settings[award_minimum_score]', award_config['award_minimum_score']&.to_f, min: 0, max: 100, step: 'any', required: true %></p>
+</fieldset>
+<fieldset><legend>Performance Dashboard - Detail Levels</legend>
   <% access = TicketJourney::PerformanceAccess %>
   <% roles = Role.order(:position).to_a %>
   <% content_for :header_tags do %><%= javascript_include_tag 'performance_role_matrix', plugin: 'redmine_ticket_journey', defer: true %><% end %>

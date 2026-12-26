@@ -1,5 +1,53 @@
 # Reporting rules
 
+## Developer of the Month (V01HA, provisional)
+
+This native Performance report is separate from regular Live, Periodic and
+Ad-Hoc reporting. It accepts an explicit developer roster and one completed
+calendar month in Redmine's reporting timezone. The existing batched Periodic
+scan enriches the same authorized rows for Tickets, Returns and Time, skipping
+unneeded trend and Work/Rework scans. No custom fields or counters are added.
+
+Scoring is defined in `TicketJourney::DeveloperAward`: Delivery (40%) is
+completed expected CW / expected CW; Quality (30%) is raw First Time Pass /
+Completed Expected Tickets; Efficiency (20%) is published Periodic CW/h / 1.50;
+Ticket Age (10%) is 10 / average Last Owner DTC in calendar days. Multiply each
+ratio by 100, cap at 100, multiply by its weight, then sum without intermediate
+rounding. Same-day measured DTC zero scores 100. Empty/invalid denominators and
+missing expected weights, paired efficiency coverage or duration history make
+the corresponding points pending, while known raw values remain visible.
+Defaults for inclusive eligibility are 60%, 70%, 1.00 CW/h and at most 20 days.
+Award settings are independently configurable, weights must total 100, and an
+optional minimum completed expected ticket count or overall score defaults to
+disabled (zero). Insufficient configured volume is pending; a verified redline
+or overall minimum breach makes the candidate ineligible even if other inputs
+are pending. Rank complete totals at source precision, breaking ties by higher
+Quality; exact ties share rank. Only passing owners may lead, and unresolved
+ties or pending eligible results hold provisional selection. Delivery/Quality
+90% targets are attainment references, not scoring divisors.
+
+QA flags use the selected completed-expected cohort and existing full return
+history through RED: >=3 incidents or >=2 accumulated consecutive repeats are
+flagged; >=4 incidents or >=3 repeats escalate. The existing repeat definition
+is not a resettable streak. Raw Quality includes all qualifying returns including
+merge conflicts. Award-specific QA dispositions, alternative cohort choice,
+approved period baseline and authorized official decision remain business-review
+items. No existing QA correction or Return Count is altered. Because current
+due/owner/weight/status and settings govern historical reruns, every award result
+is explicitly provisional; the CSV export is a fresh read-only calculation with
+inputs, settings, date and contributor IDs, not a locked or approved snapshot.
+An approved frozen snapshot/approval workflow and optional Word export are future
+work, pending confirmation. No MCP or external API is involved.
+
+Confidential access requires the separate `view_developer_of_the_month` project
+role permission plus the configured source comparison/headline and relevant
+drill-down levels on Tickets, Returns and Time. No existing role receives this
+permission automatically. Descendants must be visible, outside closed branches,
+and have the award permission and at least the corresponding root source levels.
+Native issue, custom-field and time visibility still apply. Direct HTML and CSV
+requests share the same checks; source links appear only for authorized matching
+project scope. Normal Redmine administrator behavior remains intact.
+
 ## Ad-Hoc Report
 
 The Ad-Hoc Report has Tickets, Returns, Time, and QA / Testers sections. From

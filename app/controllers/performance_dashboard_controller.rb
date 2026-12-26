@@ -4,6 +4,33 @@ class PerformanceDashboardController < ApplicationController
   menu_item :performance_dashboard
   helper :queries
   helper_method :performance_tab_visible?, :performance_section_visible?, :performance_detail_visible?
+  helper_method :developer_award_allowed?, :developer_award_source_link?
+
+  def developer_award
+    return render_403 unless developer_award_allowed?(@project)
+    response.headers['Cache-Control'] = 'private, no-store'
+    @developer_award = true
+    @dashboard_type = 'periodic'
+    @performance_tab = 'time'
+    @periodic_time = @periodic_returns = true
+    month = params[:month].presence || Date.current.prev_month.strftime('%Y-%m')
+    return render_error(message: 'Choose a completed calendar month.', status: 422) unless month.is_a?(String) && month.match?(/\A\d{4}-\d{2}\z/)
+    @period_start = Date.iso8601("#{month}-01")
+    @period_end = @period_start.end_of_month
+    return render_error(message: 'Choose a completed calendar month.', status: 422) if @period_end >= Date.current
+    @date = @period_end
+    @award_month = month
+    @award_config = TicketJourney::DeveloperAward.config(performance_access_settings)
+    return render_error(message: 'Developer of the Month settings are invalid. Contact an administrator.', status: 422) unless TicketJourney::DeveloperAward.valid_config?(@award_config)
+    requested = Array(params[:owner_ids]).map(&:to_s).reject(&:blank?).uniq
+    return render_404 unless requested.all? { |id| id.match?(/\A[1-9]\d*\z/) }
+    @owners = alphabetical_owners(User.active.where(id: Member.where(project_id: performance_project_ids).select(:user_id)))
+    @selected_owner_ids = requested
+    return render_404 if request.format.csv? && requested.empty?
+    render_periodic_tickets(requested)
+  rescue Date::Error
+    render_error(message: 'Choose a valid completed calendar month.', status: 422)
+  end
 
   def index
     @ad_hoc = params[:ad_hoc] == '1'
@@ -655,7 +682,7 @@ class PerformanceDashboardController < ApplicationController
   end
 
   def render_periodic_tickets(requested_owners)
-    page = @periodic_time ? :periodic_time : (@periodic_returns ? :periodic_returns : :periodic_tickets)
+    page = @developer_award ? :developer_award : (@periodic_time ? :periodic_time : (@periodic_returns ? :periodic_returns : :periodic_tickets))
     return render(page) if (requested_owners.empty? && !@metric) || @ad_hoc_invalid
     return render_404 if requested_owners.empty?
 
@@ -666,8 +693,8 @@ class PerformanceDashboardController < ApplicationController
       @periodic_project_time_permissions = periodic_time_project_permissions
       allowed = @periodic_project_time_permissions.values
       @periodic_time_available, @periodic_time_any_available = allowed.all?, allowed.any?
-      prepare_work_rework(requested_owners, @period_end) unless @metric
-      unless @metric
+      prepare_work_rework(requested_owners, @period_end) unless @metric || @developer_award
+      unless @metric || @developer_award
         @monthly_efficiency = TicketJourneyPeriodicTime.efficiency_month_ends(@period_end).to_h do |day|
           owner_totals = requested_owners.to_h do |id|
             [id, { weight: 0.0, hours: 0.0, expected_weight: 0.0, estimated_hours: 0.0 }]
@@ -675,7 +702,7 @@ class PerformanceDashboardController < ApplicationController
           [day, owner_totals]
         end
       end
-      @time_bucket = params[:time_bucket].present? ? Date.iso8601(params[:time_bucket]) : nil
+      @time_bucket = !@developer_award && params[:time_bucket].present? ? Date.iso8601(params[:time_bucket]) : nil
       return render_404 if @time_bucket && (!@metric || !TicketJourneyPeriodicReturns.intervals(@period_start, @period_end).map(&:last).include?(@time_bucket))
       return render_404 if @metric == 'time_mix' && params[:mix_scope].present? && !%w[personal package archived].include?(params[:mix_scope])
     end
@@ -821,6 +848,7 @@ class PerformanceDashboardController < ApplicationController
 
     @selected_owner_ids = @selected_owners.map { |owner| owner.id.to_s }
     @owner_label = @selected_owners.map(&:name).join(', ')
+    return render_developer_award(rows) if @developer_award
     return render_periodic_time(rows) if @periodic_time
     @periodic_report = TicketJourneyPeriodicTickets.calculate(rows, @period_start, @period_end,
       with_trends: !@periodic_returns, include_all_statuses: @ad_hoc_tickets, deadline_reporting: !@ad_hoc && !@periodic_returns)
@@ -1028,6 +1056,65 @@ class PerformanceDashboardController < ApplicationController
 
   def periodic_time_project_permissions
     Project.where(id: performance_project_ids).to_h { |project| [project.id, User.current.allowed_to?(:view_time_entries, project)] }
+  end
+
+  def render_developer_award(rows)
+    @award_retrieved_at = Time.current
+    @award_project_ids = performance_project_ids.pluck(:id)
+    @award_entries = @selected_owners.map do |owner|
+      id = owner.id.to_s
+      time = TicketJourneyPeriodicTime.owner_report(rows, id, @period_start, @period_end, @calendar, @settings,
+        time_daily_hours(id), total_available: @periodic_time_available, any_time_available: @periodic_time_any_available,
+        comparison_range: [@period_start, @period_end])
+      tickets = time[:tickets]
+      returns = TicketJourneyPeriodicReturns.calculate(tickets, @period_start, @period_end)[:expected]
+      expected, completed = tickets[:summaries].values_at('expected', 'completed')
+      efficiency, age = time[:metrics].values_at('efficiency', 'owner_dtc')
+      rules = TicketJourney::DeveloperAward
+      delivery_ratio = rules.ratio(completed[:weight], expected[:weight])
+      quality_ratio = rules.ratio(returns[:sets]['returns_0'].size, returns[:population])
+      actuals = { 'delivery' => delivery_ratio && delivery_ratio * 100,
+        'quality' => quality_ratio && quality_ratio * 100,
+        'efficiency' => efficiency[:actual], 'age' => age[:actual] }
+      unavailable = {}
+      unavailable['delivery'] = 'Expected CW is incomplete or zero.' if expected[:missing_weight].positive? || !expected[:weight].positive?
+      unavailable['quality'] = 'No completed expected tickets.' if returns[:population].zero?
+      unavailable['efficiency'] = 'Time permission or paired expected-work coverage is incomplete.' if !@periodic_time_available || time[:sets]['efficiency_excluded'].any? || efficiency[:actual].nil?
+      unavailable['age'] = 'Last Owner DTC history is incomplete or no ticket was measured.' if time[:sets]['owner_dtc_excluded'].any? || age[:actual].nil?
+      flags = returns[:sets]['returns_open'].select { |row| row[:return_count] >= 3 || row[:repeat_count] >= 2 }
+      escalated = flags.select { |row| row[:return_count] >= 4 || row[:repeat_count] >= 3 }
+      rules.score(actuals, @award_config, delivered_count: returns[:population], unavailable: unavailable).merge(
+        owner: owner, expected: expected, completed: completed, returns: returns, efficiency: efficiency,
+        age: age, flags: flags, escalated: escalated, evidence: { 'delivery' => tickets[:sets]['expected'],
+          'quality' => returns[:sets]['returns_open'], 'efficiency' => efficiency[:rows], 'age' => age[:rows] },
+        completed_ids: tickets[:sets]['completed'].map { |row| row[:id] },
+        first_pass_ids: returns[:sets]['returns_0'].map { |row| row[:id] })
+    end
+    @award_entries = TicketJourney::DeveloperAward.rank(@award_entries)
+    @award_leader = TicketJourney::DeveloperAward.leader(@award_entries)
+    return render_developer_award_csv if request.format.csv?
+    render :developer_award
+  end
+
+  def render_developer_award_csv
+    require 'csv'
+    headings = %w[Month RetrievedAt ProjectIDs OwnerID Developer Rank Eligibility Score ExpectedCW CompletedCW FirstPass EligibleDelivered EfficiencyCW OwnerHours LastOwnerDTCCount]
+    headings += TicketJourney::DeveloperAward::CRITERIA.keys.flat_map { |key| %w[actual target limit weight normalized points check reason].map { |field| "#{key}_#{field}" } }
+    headings += %w[MinimumTickets MinimumScore ExpectedIDs CompletedIDs FirstPassIDs EfficiencyIDs DTCIDs QAFlagIDs QAEscalationIDs Status]
+    csv = CSV.generate do |out|
+      out << headings
+      @award_entries.each do |entry|
+        # Prevent spreadsheet formula execution from user-controlled names.
+        name = entry[:owner].name.to_s
+        name = "'#{name}" if name.match?(/\A[\s]*[=+\-@]|\A[\t\r\n]/)
+        values = [@award_month, @award_retrieved_at.iso8601, @award_project_ids.join(' '), entry[:owner].id, name, entry[:rank], entry[:eligibility], entry[:total], entry[:expected][:weight], entry[:completed][:weight], entry[:returns][:sets]['returns_0'].size, entry[:returns][:population], entry[:efficiency][:delivered_weight], entry[:efficiency][:actual_effort], entry[:age][:rows].size]
+        values += entry[:criteria].values.flat_map { |item| item.values_at(:actual, :target, :limit, :weight, :normalized, :points, :check, :reason) }
+        values += [@award_config['award_minimum_tickets'], @award_config['award_minimum_score'], entry[:evidence]['delivery'].map { |row| row[:id] }.join(' '), entry[:completed_ids].join(' '), entry[:first_pass_ids].join(' '), entry[:evidence]['efficiency'].map { |row| row[:id] }.join(' '), entry[:evidence]['age'].map { |row| row[:id] }.join(' '), entry[:flags].map { |row| row[:id] }.join(' '), entry[:escalated].map { |row| row[:id] }.join(' '), 'Provisional - reconstructed baseline, raw QA']
+        out << values.map { |value| value.is_a?(Rational) ? value.to_f : value }
+      end
+    end
+    send_data csv, type: 'text/csv; charset=utf-8', filename: "developer_of_the_month_#{@award_month}.csv"
+    response.headers['Cache-Control'] = 'private, no-store'
   end
 
   def render_periodic_returns(rows)
@@ -1263,11 +1350,11 @@ class PerformanceDashboardController < ApplicationController
   # Redmine's nested-set bounds include every depth, without recursively loading
   # project objects. Visibility and Issue.visible still apply independently.
   # A subquery avoids duplicate tickets/users belonging to multiple memberships.
-  def performance_project_ids
+  def performance_visible_project_scope
     scope = Project.visible(User.current).where('projects.lft >= ? AND projects.rgt <= ?', @project.lft, @project.rgt)
     # Include the candidate itself in the ancestor check. Looking outside the
     # selected subtree also covers a report opened directly on a closed branch.
-    scope = scope.where(<<~SQL, Project::STATUS_CLOSED)
+    scope.where(<<~SQL, Project::STATUS_CLOSED)
       NOT EXISTS (
         SELECT 1 FROM projects closed_branch
         WHERE closed_branch.status = ?
@@ -1275,6 +1362,39 @@ class PerformanceDashboardController < ApplicationController
           AND closed_branch.rgt >= projects.rgt
       )
     SQL
+  end
+
+  def developer_award_allowed?(project)
+    return false unless User.current.logged? && User.current.allowed_to?(TicketJourney::DeveloperAward::PERMISSION, project)
+    return true if User.current.admin?
+    access = TicketJourney::PerformanceAccess
+    # Award comparisons cannot bypass the source tabs' configured comparison
+    # and headline section restrictions, including on descendants.
+    { 'tickets' => [%i[comparisons plan_actual], %w[expected completed]],
+      'returns' => [%i[comparisons periodic_summary], %w[returns_open returns_0 return_incidents repeats_all]],
+      'time' => [%i[comparisons periodic_overview], %w[efficiency owner_dtc]] }.all? do |tab, (sections, metrics)|
+      section_levels = sections.map { |section| access.section_level(performance_access_settings, tab, section) }
+      detail_levels = metrics.map { |metric| access.detail_level(performance_access_settings, tab, 'periodic', metric) }
+      required = (section_levels + detail_levels).compact.max
+      required = [required, performance_level(tab)].max if project.id != @project.id
+      access.granted_level(User.current, project, tab) >= required
+    end
+  end
+
+  def developer_award_source_link?(tab, metric)
+    return false unless performance_detail_visible?(metric, tab, 'periodic')
+    source_ids = (@developer_award_source_ids ||= {})[tab] ||= performance_visible_project_scope.select do |project|
+      User.current.admin? || TicketJourney::PerformanceAccess.granted_level(User.current, project, tab) >= performance_level(tab)
+    end.map(&:id)
+    source_ids.sort == @award_project_ids.sort
+  end
+
+  def performance_project_ids
+    scope = performance_visible_project_scope
+    if @developer_award
+      ids = @developer_award_project_access_ids ||= scope.select { |project| developer_award_allowed?(project) }.map(&:id)
+      return scope.where(id: ids).select(:id)
+    end
     return scope.select(:id) if !@performance_tab || User.current.admin?
 
     # Use the same project population for summaries and drill-downs. A report

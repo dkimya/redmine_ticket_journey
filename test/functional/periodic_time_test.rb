@@ -111,6 +111,37 @@ class PeriodicTimeTest < ActionController::TestCase
     end
   end
 
+  test 'monthly award reuses expected delivery returns and paired time without trend scans' do
+    prepare_scan
+    @controller.expects(:prepare_work_rework).never
+    TicketJourneyPeriodicTime.expects(:efficiency_month_ends).never
+    get :developer_award, params: { project_id: @project.identifier, month: '2020-01', owner_ids: ['1'] }
+    assert_response :success
+    entry = @controller.instance_variable_get(:@award_entries).first
+    assert_equal 100, entry[:criteria]['delivery'][:actual]
+    assert_equal 100, entry[:criteria]['quality'][:actual]
+    assert_equal Rational(5, 4), entry[:criteria]['efficiency'][:actual]
+    assert_equal 'Pending', entry[:eligibility]
+    assert_select '.developer-award-comparison tbody tr', count: 1
+    assert_select '.periodic-provisional', text: /Provisional report/
+  end
+
+  test 'award CSV exports the same raw inputs and provisional assessment' do
+    require 'csv'
+    prepare_scan
+    get :developer_award, params: { project_id: @project.identifier, month: '2020-01', owner_ids: ['1'], format: 'csv' }
+    assert_response :success
+    assert_includes @response.headers['Cache-Control'], 'no-store'
+    assert_includes @response.headers['Content-Disposition'], 'developer_of_the_month_2020-01.csv'
+    row = CSV.parse(@response.body, headers: true).first
+    assert_equal '2020-01', row['Month']
+    assert_equal 100.0, row['delivery_actual'].to_f
+    assert_equal 100.0, row['quality_actual'].to_f
+    assert_equal 1.25, row['efficiency_actual'].to_f
+    assert_equal 'Pending', row['Eligibility']
+    assert_match(/Provisional/, row['Status'])
+  end
+
   test 'work-date contributor list retains bucket range logged-user and current-owner distinction' do
     issues = prepare_scan
     bucket = TicketJourneyPeriodicReturns.intervals(@first, @last).find { |first, last| (@first + 2).between?(first, last) }.last
