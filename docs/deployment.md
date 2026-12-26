@@ -21,6 +21,16 @@ four metrics with matching Periodic tabs on the test host. Check score/pending/
 tie boundaries, QA escalation, exports and desktop/mobile presentation. Do not
 use production data for tests or treat a provisional export as official approval.
 
+After Apply, verify the refresh indicator and a GET with `month` and repeated
+`owner_ids[]` parameters. For slow responses, match `Developer of the Month:
+calculating ...`, `Developer of the Month scan: ...` and `Completed ...` log lines
+by request ID. Publish updated plugin assets, including `developer_award_apply.js`,
+and hard-refresh the browser. With JavaScript enabled, Apply explicitly builds
+the GET URL from the native picker values rather than relying on form submit
+handlers; invalid or missing inputs display validation errors. Verify the new
+script loads successfully and the URL includes all selected IDs. The native GET
+form remains the no-JavaScript fallback.
+
 ## Performance detail levels
 
 Run the plugin migrations and publish the updated plugin assets. The migration

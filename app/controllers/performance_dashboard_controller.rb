@@ -27,6 +27,7 @@ class PerformanceDashboardController < ApplicationController
     @owners = alphabetical_owners(User.active.where(id: Member.where(project_id: performance_project_ids).select(:user_id)))
     @selected_owner_ids = requested
     return render_404 if request.format.csv? && requested.empty?
+    Rails.logger.info("Developer of the Month: calculating #{month} for #{requested.size} selected owners") if requested.any?
     render_periodic_tickets(requested)
   rescue Date::Error
     render_error(message: 'Choose a valid completed calendar month.', status: 422)
@@ -734,7 +735,7 @@ class PerformanceDashboardController < ApplicationController
         values = measure_periodic_time_sql(:custom_fields) do
           TicketJourneyPerformance.batch_field_values(batch, field_ids: @periodic_returns ? [57, 66, 70] : [57, 70])
         end
-        if @periodic_time
+        if @periodic_time && !@developer_award
           hours = measure_periodic_time_sql(:time_entries) do
             TicketJourneyPeriodicTime.load_hours(batch.map(&:id), @period_start, @period_end, requested_owners)
           end
@@ -742,7 +743,7 @@ class PerformanceDashboardController < ApplicationController
         selected_batch = batch.select do |issue|
           owner = values.fetch(issue.id).find { |value| value.custom_field.id == 57 }&.value.to_s
           discovered << owner if owner.present?
-          booked = @periodic_time && (hours[:logs].key?(issue.id) || hours[:invalid_logs].keys.any? { |id, _user, _day| id == issue.id })
+          booked = @periodic_time && !@developer_award && (hours[:logs].key?(issue.id) || hours[:invalid_logs].keys.any? { |id, _user, _day| id == issue.id })
           if booked
             hours[:logs].fetch(issue.id, {}).each_key { |user| discovered << user }
             hours[:invalid_logs].each_key { |id, user, _day| discovered << user.to_s if id == issue.id }
@@ -750,6 +751,16 @@ class PerformanceDashboardController < ApplicationController
           selected.include?(owner) || booked
         end
         next if selected_batch.empty?
+
+        # The four award metrics depend on the selected current owners' ticket
+        # packages, not personal time booked on someone else's tickets, lifetime
+        # ticket cost or activity mix. Keep the exact period owner-hour query
+        # and the separate verified lifetime ownership evidence for DTC.
+        if @developer_award
+          hours = measure_periodic_time_sql(:time_entries) do
+            TicketJourneyPeriodicTime.load_hours(selected_batch.map(&:id), @period_start, @period_end, requested_owners, owner_only: true)
+          end
+        end
 
         history = if @periodic_returns
           TicketJourneyPeriodicTickets.history_for(selected_batch.map(&:id), @period_end, include_return_reason: true)
@@ -786,6 +797,7 @@ class PerformanceDashboardController < ApplicationController
           if @periodic_time && row
             row = TicketJourneyPeriodicTime.enrich(row, issue, hours,
               @periodic_project_time_permissions.fetch(issue.project_id, false), !owner_value.nil?)
+            row[:ticket_hours] = nil if @developer_award # Lifetime cost is intentionally not loaded.
             if selected.include?(owner)
               journals = history.fetch(issue.id, [])
               row.merge!(TicketJourneyPeriodicTime.completion_history(row, journals, statuses, @period_end,
@@ -834,7 +846,8 @@ class PerformanceDashboardController < ApplicationController
         end
       end
     end
-    Rails.logger.info("Periodic #{@performance_tab.titleize} scan: #{(Process.clock_gettime(Process::CLOCK_MONOTONIC) - started).round(3)}s")
+    scan_label = @developer_award ? 'Developer of the Month' : "Periodic #{@performance_tab.titleize}"
+    Rails.logger.info("#{scan_label} scan: #{(Process.clock_gettime(Process::CLOCK_MONOTONIC) - started).round(3)}s")
     member_ids = @owners.map { |owner| owner.id.to_s }
     if @ad_hoc
       missing = requested_owners - member_ids - discovered.to_a

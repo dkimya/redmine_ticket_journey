@@ -6,6 +6,15 @@
   quality cohort and accumulated repeat interpretation are disclosed pending
   business confirmation. Ruby/host Redmine requests, CSV access, settings saves,
   source reconciliation, deployed visuals and query performance remain unverified.
+  User screenshot confirms initial award page renders and the picker shows 15
+  selected owners; Apply appeared to do nothing. Missing refresh feedback fixed
+  locally, award-only time loading narrowed and scan start/timing logging added.
+  User confirmed no URL change or new server log, pointing to a client-side
+  submission failure. Added an award-specific Apply handler to explicitly build
+  and navigate to the GET report URL, with visible validation, native fallback
+  and regression coverage for fifteen selected owners. All 20 JavaScript tests
+  pass locally. The exact original browser/host handler and deployed fix remain
+  unverified; confirm the new asset loads and a real request reaches Redmine.
 
 The supplied screenshot confirms Live QA renders with report results on the
 host. The follow-up layout places date filters inside the header and caps the

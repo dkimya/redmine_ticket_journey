@@ -2,8 +2,10 @@
 <% content_for :header_tags do %>
   <%= stylesheet_link_tag 'performance', plugin: 'redmine_ticket_journey' %>
   <%= javascript_include_tag 'performance_owner_picker', plugin: 'redmine_ticket_journey', defer: true %>
+  <%= javascript_include_tag 'developer_award_apply', plugin: 'redmine_ticket_journey', defer: true %>
 <% end %>
 <div class="performance-page periodic-page developer-award-page">
+  <%= render 'ticket_journey/report_refresh_assets' %>
   <header class="performance-header">
     <nav class="performance-type-tabs" aria-label="Dashboard type">
       <%= link_to 'Performance Dashboard', performance_dashboard_path(@project, dashboard_type: 'periodic'), class: 'performance-tab' %>
@@ -11,12 +13,12 @@
     </nav>
     <div class="performance-header-content">
       <div><h2>Developer of the Month – Quantitative Criteria</h2><p>Confidential · Hadi (Harvey) Afshari, Project Manager · V01HA</p></div>
-      <%= form_tag performance_developer_award_path(@project), method: :get, class: 'performance-filters' do %>
-        <div><%= label_tag :month, 'Reporting month' %><%= month_field_tag :month, @award_month, max: Date.current.prev_month.strftime('%Y-%m'), required: true %></div>
+      <%= form_tag performance_developer_award_path(@project), method: :get, id: 'developer-award-form', class: 'performance-filters' do %>
+        <div><%= label_tag :month, 'Reporting month' %><%= month_field_tag :month, @award_month, max: Date.current.prev_month.strftime('%Y-%m'), required: true, data: { developer_award_month: true } %></div>
         <% options = @owners.map { |owner| [owner.name, owner.id.to_s] } %>
         <% (@selected_owner_ids - options.map(&:last)).each { |id| options << ["Selected owner ##{id}", id] } %>
-        <div class="performance-owner-field"><%= label_tag :owner_id, 'Developer roster', id: 'performance-owner-label' %><%= select_tag 'owner_ids[]', options_for_select(options, @selected_owner_ids), id: 'owner_id', multiple: true, size: 4, required: true, data: { performance_owner_picker: true } %><small class="performance-owner-fallback">Use Ctrl/Cmd to select multiple owners.</small></div>
-        <div><%= submit_tag 'Apply', name: nil %></div>
+        <div class="performance-owner-field"><%= label_tag :owner_id, 'Developer roster', id: 'performance-owner-label' %><%= select_tag 'owner_ids[]', options_for_select(options, @selected_owner_ids), id: 'owner_id', multiple: true, size: 4, required: true, data: { performance_owner_picker: true, developer_award_roster: true } %><small class="performance-owner-fallback">Use Ctrl/Cmd to select multiple owners.</small></div>
+        <div class="developer-award-apply"><%= submit_tag 'Apply', name: nil, id: 'developer-award-apply', data: { developer_award_url: performance_developer_award_path(@project) } %><%= render 'ticket_journey/report_refresh_status', message: 'Calculating report… Please wait.' %><p class="developer-award-error" data-developer-award-error role="alert" hidden></p></div>
       <% end %>
     </div>
   </header>

@@ -196,9 +196,15 @@
 .performance-filters>div>label{line-height:20px;min-height:20px;margin:0 0 6px}
 .performance-filters input[type="date"],.performance-owner-trigger{height:36px;min-height:36px;box-sizing:border-box}
 .performance-filters>input[type="submit"]{align-self:start;margin:26px 0 0;height:36px;min-height:36px;box-sizing:border-box}
+.developer-award-page .performance-filters input[type="month"],.developer-award-page .developer-award-apply [data-developer-award-url]{height:36px;min-height:36px;box-sizing:border-box}
+.developer-award-page .developer-award-apply{padding-top:26px}
+.developer-award-page .developer-award-apply .report-refresh-status{max-width:180px;white-space:normal}
+.developer-award-page .developer-award-error{color:#b72136;max-width:180px;margin:6px 0;white-space:normal}
+.developer-award-page .developer-award-error[hidden]{display:none}
 @media(max-width:650px){
   .performance-page .performance-filters{grid-template-columns:minmax(0,1fr);width:100%}
   .performance-filters>input[type="submit"]{margin-top:0;justify-self:start}
+  .developer-award-page .developer-award-apply{padding-top:0}
 }
 .performance-return-distributions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
 .performance-return-distributions .performance-section{margin:0 0 18px}

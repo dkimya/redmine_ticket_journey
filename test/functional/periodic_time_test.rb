@@ -112,7 +112,9 @@ class PeriodicTimeTest < ActionController::TestCase
   end
 
   test 'monthly award reuses expected delivery returns and paired time without trend scans' do
-    prepare_scan
+    issues = prepare_scan
+    TicketJourneyPeriodicTime.expects(:load_hours).with([issues.first.id], @first, @last, ['1'], owner_only: true)
+      .returns(costs: {}, invalid_costs: {}, logs: { issues.first.id => { '1' => [[@first + 1, 4.0]] } }, invalid_logs: {})
     @controller.expects(:prepare_work_rework).never
     TicketJourneyPeriodicTime.expects(:efficiency_month_ends).never
     get :developer_award, params: { project_id: @project.identifier, month: '2020-01', owner_ids: ['1'] }

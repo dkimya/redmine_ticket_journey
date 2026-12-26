@@ -6,7 +6,10 @@ This native Performance report is separate from regular Live, Periodic and
 Ad-Hoc reporting. It accepts an explicit developer roster and one completed
 calendar month in Redmine's reporting timezone. The existing batched Periodic
 scan enriches the same authorized rows for Tickets, Returns and Time, skipping
-unneeded trend and Work/Rework scans. No custom fields or counters are added.
+unneeded trend and Work/Rework scans. The award only needs period owner hours
+on selected current owners' tickets. It skips time on unrelated tickets, lifetime
+cost and activity mix, while retaining verified lifetime ownership evidence
+for DTC. Regular Periodic Time is unchanged. No custom fields or counters are added.
 
 Scoring is defined in `TicketJourney::DeveloperAward`: Delivery (40%) is
 completed expected CW / expected CW; Quality (30%) is raw First Time Pass /

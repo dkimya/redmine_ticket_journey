@@ -36,7 +36,13 @@ class DeveloperAwardTest < ActionController::TestCase
     get :developer_award, params: { project_id: @project.identifier }
     assert_response :success
     assert_select 'h2', text: /Developer of the Month/
-    assert_select 'input[name=month]'
+    assert_select 'form#developer-award-form[method=get]' do
+      assert_select 'input[name=month][data-developer-award-month]'
+      assert_select 'select[name="owner_ids[]"][multiple][data-developer-award-roster]'
+      assert_select 'input[type=submit][value=Apply][data-developer-award-url]'
+      assert_select '[data-report-refresh-status]', count: 1
+      assert_select '[data-developer-award-error]', count: 1
+    end
     assert_includes @response.headers['Cache-Control'], 'no-store'
     get :developer_award, params: { project_id: @project.identifier, month: Date.current.strftime('%Y-%m') }
     assert_response 422
