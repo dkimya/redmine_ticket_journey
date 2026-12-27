@@ -1,5 +1,51 @@
 # Deployment and verification
 
+## Periodic candidate filtering (26 December 2026)
+
+The optimized path is **enabled by default**; deploying the files and
+restarting requires no environment settings. No migration, indexes,
+permissions or business settings change. Standard
+Periodic Tickets, Returns and Time (including drill-downs) are covered; Live,
+Ad-Hoc and Developer of the Month are unchanged. If an installed plugin
+overrides the native issue custom-field reader, the full scan remains active.
+
+1. On a configured **test Redmine root**, run the plugin suite (the candidate
+   parity requests exercise both paths):
+   `bundle exec rake redmine:plugins:test NAME=redmine_ticket_journey RAILS_ENV=test`.
+   Never run the test suite against production data.
+2. Before deploying, open all three Periodic tabs on the test web service and
+   record report values, contributor IDs and `scan`/`Completed` log lines.
+3. Deploy and restart, then repeat the identical requests on unchanged
+   data/settings, using the same viewer/project/owners/dates and reporting day.
+   Require `mode=candidate` in the scan logs. No environment variables are
+   needed for this before/after comparison.
+4. Independently reconcile team and per-owner metrics, trends, missing data,
+   return reasons/counts, Time cost/owner hours/mix/rework and contributor IDs
+   from the drill-downs. Include old carry-over tickets, an inactive selected
+   owner, a nonmember active owner, booked-only tickets, zero/invalid time,
+   restricted issue/field/time readers and closed project branches. Compare
+   both single-owner and multi-owner requests. Warm up and compare repeated
+   full-request timings, not solely the scan time.
+5. Only after parity and runtime verification, deploy to the intended web
+   service. Keep the prior plugin version. If needed, roll back by setting
+   `REDMINE_PERIODIC_CANDIDATE_FILTER=0` and restarting; there is no data rollback.
+
+Optional deeper comparison on the test web service only: set
+`REDMINE_PERIODIC_SCAN_AUDIT=1` and `REDMINE_PERIODIC_CANDIDATE_FILTER=0`,
+restart and capture the `parity` log lines. Remove the candidate override or
+set it to `1`, restart and repeat. Require matching `sha256` and row counts
+for each tab's full/candidate pair. The digest covers selected calculation
+rows, picker IDs and Time monthly/work/rework/permission inputs, not rendered
+HTML or unrelated live settings. A mismatch needs investigation (including
+data or ordering changes). Remove both environment overrides once finished;
+audit is disabled and optimization is enabled when variables are absent.
+
+Only if needed, on the documented systemd host, environment variables may be set via
+`sudo systemctl edit redmine` in a `[Service]` drop-in; change only these
+variables, then `sudo systemctl daemon-reload` and `sudo systemctl restart redmine`.
+Use `tail -n 0 -F /opt/redmine/log/puma.stdout.log | grep --line-buffered -E 'Periodic .* (scan:|parity:)|Completed [0-9]{3}'`.
+The audit logs hashes and counts only, not report data.
+
 ## Developer of the Month report
 
 Deploy the plugin and restart Redmine using the standard procedure below. This

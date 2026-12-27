@@ -5,6 +5,9 @@ class PeriodicReturnsTest < ActionController::TestCase
   fixtures :all
 
   setup do
+    # These rendering tests synthesize custom-field/time values rather than
+    # persisting them. The candidate parity suite exercises real SQL inputs.
+    TicketJourneyPerformance.stubs(:native_issue_field_reader?).returns(false)
     @request.session[:user_id] = 1
     @project = Project.find(1)
     @project.enabled_module_names |= ['ticket_journey']

@@ -141,6 +141,32 @@ class TicketJourneyPerformance
   HistoryJournal = Struct.new(:id, :created_on, :details, :user_id)
   FieldValue = Struct.new(:custom_field, :value)
 
+  # Only the native field reader is known to use the persisted custom value.
+  # A plugin that synthesizes/overrides that value must keep the full scan.
+  def self.native_issue_field_reader?
+    location = Issue.instance_method(:visible_custom_field_values).source_location&.first.to_s.tr('\\', '/')
+    location == Rails.root.join('app/models/issue.rb').to_s.tr('\\', '/')
+  end
+
+  # Periodic attribution uses the current owner, not historical owner changes.
+  # Keep requested inactive owners and discovery candidates outside the active
+  # member picker. Unknown nonblank values are also retained for discovery.
+  # This is only a superset: the existing field/time visibility and Ruby
+  # selection must still run before any ticket contributes to a report.
+  def self.periodic_candidate_scope(scope, owner_ids, member_ids:, user:, first_day: nil, last_day: nil)
+    ignored = member_ids.map(&:to_s) + User.where.not(id: User.active.select(:id)).pluck(:id).map(&:to_s)
+    owners = CustomValue.where(customized_type: 'Issue', custom_field_id: 57)
+    discovery = owners.where.not(value: ignored).where.not(value: nil).where.not(value: '')
+    candidates = scope.where(id: owners.where(value: owner_ids).or(discovery).select(:customized_id))
+    if first_day && last_day
+      # Include zero/invalid entries too; the existing loader classifies them.
+      booked = TimeEntry.visible(user).where(user_id: owner_ids, spent_on: first_day..last_day)
+        .reselect('time_entries.issue_id').unscope(:order)
+      candidates = candidates.or(scope.where(id: booked))
+    end
+    candidates
+  end
+
   def self.batch_field_values(batch, field_ids: [57, 70])
     # Standard Redmine visibility uses field availability plus visible_by?. If
     # another plugin overrides the issue-level visibility method, keep its path

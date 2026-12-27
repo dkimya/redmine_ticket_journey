@@ -1,3 +1,5 @@
+require 'digest'
+
 class PerformanceDashboardController < ApplicationController
   before_action :find_project
   before_action :authorize
@@ -727,11 +729,21 @@ class PerformanceDashboardController < ApplicationController
       .preload(:project, :tracker, :priority)
     unfiltered_scope = scope
     scope = apply_ad_hoc_query(scope)
+    member_ids = @owners.map { |owner| owner.id.to_s }
+    candidate_filter = periodic_candidate_filter_enabled?
+    if candidate_filter
+      scope = TicketJourneyPerformance.periodic_candidate_scope(scope, requested_owners,
+        member_ids: member_ids, user: User.current,
+        first_day: @periodic_time ? @period_start : nil,
+        last_day: @periodic_time ? @period_end : nil)
+    end
     rows = []
     discovered = Set.new
+    scanned = 0
     started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
     Issue.uncached do
       scope.find_in_batches(batch_size: TicketJourneyPerformance::BATCH_SIZE) do |batch|
+        scanned += batch.size
         values = measure_periodic_time_sql(:custom_fields) do
           TicketJourneyPerformance.batch_field_values(batch, field_ids: @periodic_returns ? [57, 66, 70] : [57, 70])
         end
@@ -847,8 +859,8 @@ class PerformanceDashboardController < ApplicationController
       end
     end
     scan_label = @developer_award ? 'Developer of the Month' : "Periodic #{@performance_tab.titleize}"
-    Rails.logger.info("#{scan_label} scan: #{(Process.clock_gettime(Process::CLOCK_MONOTONIC) - started).round(3)}s")
-    member_ids = @owners.map { |owner| owner.id.to_s }
+    Rails.logger.info("#{scan_label} scan: #{(Process.clock_gettime(Process::CLOCK_MONOTONIC) - started).round(3)}s " \
+      "(mode=#{candidate_filter ? 'candidate' : 'full'}, scanned=#{scanned}, rows=#{rows.size})")
     if @ad_hoc
       missing = requested_owners - member_ids - discovered.to_a
       discovered.merge(discover_owner_ids(candidate_issues(unfiltered_scope, missing))) if missing.any?
@@ -861,6 +873,12 @@ class PerformanceDashboardController < ApplicationController
 
     @selected_owner_ids = @selected_owners.map { |owner| owner.id.to_s }
     @owner_label = @selected_owners.map(&:name).join(', ')
+    if !@ad_hoc && !@developer_award && ENV['REDMINE_PERIODIC_SCAN_AUDIT'] == '1'
+      payload = [rows, @owners.map(&:id), @selected_owner_ids]
+      payload.concat([@monthly_efficiency, @work_rework, @work_rework_months, @periodic_project_time_permissions]) if @periodic_time
+      digest = Digest::SHA256.hexdigest(ActiveSupport::JSON.encode(periodic_audit_value(payload)))
+      Rails.logger.info("#{scan_label} parity: mode=#{candidate_filter ? 'candidate' : 'full'} rows=#{rows.size} sha256=#{digest}")
+    end
     return render_developer_award(rows) if @developer_award
     return render_periodic_time(rows) if @periodic_time
     @periodic_report = TicketJourneyPeriodicTickets.calculate(rows, @period_start, @period_end,
@@ -897,6 +915,32 @@ class PerformanceDashboardController < ApplicationController
       .includes(:project, :tracker, :priority).index_by(&:id)
     @detail_rows.select! { |row| @detail_issues.key?(row[:id]) }
     render :periodic_details
+  end
+
+  # Enabled by default, with an emergency full-scan switch. Ad-Hoc and the
+  # separate confidential award keep their established scans.
+  def periodic_candidate_filter_enabled?
+    !@ad_hoc && !@developer_award && ENV.fetch('REDMINE_PERIODIC_CANDIDATE_FILTER', '1') == '1' &&
+      TicketJourneyPerformance.native_issue_field_reader?
+  end
+
+  # Audit only: stabilize unordered hash keys (including array/date keys), but
+  # retain row/entry order and values. Never log the payload itself.
+  def periodic_audit_value(value)
+    case value
+    when Hash
+      value.sort_by { |key, _| ActiveSupport::JSON.encode(key) }.map do |key, entry|
+        [periodic_audit_value(key), periodic_audit_value(entry)]
+      end
+    when Array
+      value.map { |entry| periodic_audit_value(entry) }
+    when Set
+      value.map { |entry| periodic_audit_value(entry) }.sort_by { |entry| ActiveSupport::JSON.encode(entry) }
+    when Struct
+      periodic_audit_value(value.to_h)
+    else
+      value
+    end
   end
 
   def prepare_work_rework(owner_ids, date)

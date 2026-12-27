@@ -1,5 +1,18 @@
 # Reporting rules
 
+## Periodic scan candidate prefilter (performance only)
+
+The default-enabled standard Periodic SQL prefilter preserves current Ticket Owner
+(CF 57) attribution and includes nonmember discovery candidates, explicitly
+requested inactive owners, and for Time every ticket with a selected user's
+visible period time entry (including zero/invalid hours). The existing
+visible project/issue/tracker/RED scope and per-ticket field visibility/Ruby
+selection remain authoritative. No RSD creation-date restriction, current
+status restriction, global inactive-owner exclusion, changed journal cutoff
+or metric formula is introduced. Live, Ad-Hoc and award scope are unchanged.
+The optimized path falls back to the full scan for overridden native field
+readers. See [deployment and parity checks](deployment.md).
+
 ## Developer of the Month (V01HA, provisional)
 
 This native Performance report is separate from regular Live, Periodic and

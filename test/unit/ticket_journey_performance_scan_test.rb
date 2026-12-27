@@ -27,6 +27,38 @@ class TicketJourneyPerformanceScanTest < ActiveSupport::TestCase
     assert_equal @issues.map(&:id).sort, TicketJourneyPerformance.candidate_scope(@scope, ['1', '2']).pluck(:id).sort
   end
 
+  test 'periodic candidates retain discovery, inactive selections and booked-only tickets' do
+    User.current = User.find(1)
+    User.find(2).update_column(:status, Principal::STATUS_ACTIVE)
+    User.find(3).update_column(:status, Principal::STATUS_ACTIVE)
+    issues = [*@issues, Issue.find(3), Issue.find(4)]
+    CustomValue.where(customized_type: 'Issue', customized_id: issues.map(&:id), custom_field_id: 57).delete_all
+    issues.zip(%w[1 2 3] + ['']).each do |issue, owner|
+      CustomValue.create!(customized: issue, custom_field: @field, value: owner)
+    end
+    scope = Issue.where(id: issues.map(&:id))
+    candidate = lambda do |ids, **dates|
+      TicketJourneyPerformance.periodic_candidate_scope(scope, ids, member_ids: %w[1 2], user: User.current, **dates).pluck(:id).sort
+    end
+    assert_equal [issues[0].id, issues[2].id].sort, candidate.call(['1'])
+    User.find(3).update_column(:status, Principal::STATUS_LOCKED)
+    assert_equal [issues[0].id], candidate.call(['1'])
+    assert_equal [issues[0].id, issues[2].id].sort, candidate.call(%w[1 3])
+
+    TimeEntry.where(issue_id: issues.map(&:id)).delete_all
+    booked = issues.last
+    entry = TimeEntry.create!(project: booked.project, issue: booked, activity: booked.project.activities.first,
+      spent_on: @date, hours: 1, user: User.current, author: User.current)
+    # Invalid hours must still reach the exact existing loader for audit.
+    entry.update_column(:hours, -1)
+    assert_equal [issues[0].id, booked.id].sort, candidate.call(['1'], first_day: @date, last_day: @date)
+    assert_equal [issues[0].id], candidate.call(['1'], first_day: @date + 1, last_day: @date + 1)
+    TimeEntry.stubs(:visible).with(User.current).returns(TimeEntry.none)
+    assert_equal [issues[0].id], candidate.call(['1'], first_day: @date, last_day: @date)
+  ensure
+    User.current = nil
+  end
+
   test 'owner-only discovery excludes status history and matches full snapshot ownership' do
     issue = @issues.first
     journal = Journal.create!(journalized: issue, user: User.find(1), created_on: (@date + 1).in_time_zone)

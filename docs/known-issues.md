@@ -1,5 +1,15 @@
 # Known issues and evidence
 
+- Periodic candidate filtering: user diagnostics on 26 December 2026 reported
+  8,618 scoped tickets, 450 selected-owner candidates, 551 Time candidates,
+  6,792 blank/missing owners and no active owner outside project membership.
+  These are administrator-level raw counts, not confirmed visible report rows.
+  Local default-enabled prefilter, optional full-scan fallback, optional digest
+  logging and parity tests implemented. No service settings required.
+  No server deployment, report equivalence or new timings have
+  been verified. Actual candidate count may include extra discovery tickets.
+  Ruby/test Redmine execution is pending.
+
 - Developer of the Month V01HA native provisional report implemented locally with
   an opt-in permission, shared Periodic scan, scorecards, QA flags and CSV. No
   role grants, stored baseline or award approvals are created. The proposed
