@@ -121,8 +121,25 @@ class PerformanceDashboardController < ApplicationController
                   .preload(:project, :tracker)
     issues = issues.preload(:priority) if @time_mode
     # Current Ticket Owner governs attribution; history is retained for audit.
-    candidates = candidate_issues(issues, requested_owners)
-    owner_ids = discover_owner_ids(@metric ? candidates : issues)
+    live_candidate_filter = live_candidate_filter_enabled?
+    audit_dates = TicketJourneyPerformance.completed_month_ends(@date) if !@metric || @metric == 'owner_changes'
+    legacy_candidates = candidate_issues(issues, requested_owners) if !live_candidate_filter || @metric
+    discovery_scope = @metric ? legacy_candidates : issues
+    if live_candidate_filter
+      member_ids = Member.where(project_id: performance_project_ids).pluck(:user_id)
+      active_member_ids = User.active.where(id: member_ids).pluck(:id).map(&:to_s)
+      # Keep the original discovery population for detail links, but avoid
+      # loading tickets whose visible owner cannot affect the picker/access.
+      discovery_scope = TicketJourneyPerformance.owner_discovery_candidate_scope(discovery_scope,
+        requested_owners - active_member_ids, member_ids: active_member_ids)
+    end
+    owner_ids = discover_owner_ids(discovery_scope)
+    candidates = if live_candidate_filter
+      TicketJourneyPerformance.live_candidate_scope(issues, requested_owners,
+        audit_start: audit_dates&.first&.beginning_of_month, audit_end: audit_dates&.last)
+    else
+      legacy_candidates
+    end
     candidates = apply_ad_hoc_query(candidates)
     issues = TicketJourneyPerformance.metric_scope(candidates, @metric, @date, end_of_day: !@ad_hoc)
     # Respect field visibility as well as issue visibility. Hidden owner data must
@@ -145,8 +162,7 @@ class PerformanceDashboardController < ApplicationController
     trend_start = (@return_trend || @delivery_trend)&.first&.fetch(:date)
     @owner_change_rows = nil
     if !@metric || @metric == 'owner_changes'
-      trend_dates = TicketJourneyPerformance.completed_month_ends(@date)
-      @owner_change_start, @owner_change_end = trend_dates.first.beginning_of_month, trend_dates.last
+      @owner_change_start, @owner_change_end = audit_dates.first.beginning_of_month, audit_dates.last
       @owner_change_rows = []
       # Include owner changes during the first plotted month as well.
       trend_start = @owner_change_start - 1
@@ -163,12 +179,23 @@ class PerformanceDashboardController < ApplicationController
         history = TicketJourneyPerformance.history_for(batch.map(&:id), trend_start || @date, **history_options)
         field_values = TicketJourneyPerformance.batch_field_values(batch, field_ids: @return_mode ? [57, 66, 70] : [57, 70])
         if @time_mode && @metric != 'owner_changes'
-          time_entries = TicketJourneyPerformanceTime.hours_for(batch.map(&:id), @date, by_activity: !@metric)
-          logged_owners = TicketJourneyPeriodicTime.verified_logged_owners(batch, history, @time_month || @date)
-          if !@metric || (!@ad_hoc && %w[time_overdue time_sv time_balance].include?(@metric))
-            owner_hours = TicketJourneyPerformanceTime.owner_hours_for(batch.map(&:id), requested_owners, @date, by_day: true)
+          # Tickets kept only for the owner-change audit have no ticket-based
+          # Time contribution. Personal logged-user trends still run their
+          # independent project-wide aggregate in prepare_time_owner_trends.
+          time_batch = if live_candidate_filter
+            batch.select do |issue|
+              owner = field_values.fetch(issue.id).find { |value| value.custom_field.id == 57 }
+              owner && requested_set.include?(owner.value.to_s)
+            end
+          else
+            batch
           end
-          time_projects = batch.map(&:project).uniq(&:id).to_h { |project| [project.id, User.current.allowed_to?(:view_time_entries, project)] }
+          time_entries = TicketJourneyPerformanceTime.hours_for(time_batch.map(&:id), @date, by_activity: !@metric)
+          logged_owners = TicketJourneyPeriodicTime.verified_logged_owners(time_batch, history, @time_month || @date)
+          if !@metric || (!@ad_hoc && %w[time_overdue time_sv time_balance].include?(@metric))
+            owner_hours = TicketJourneyPerformanceTime.owner_hours_for(time_batch.map(&:id), requested_owners, @date, by_day: true)
+          end
+          time_projects = time_batch.map(&:project).uniq(&:id).to_h { |project| [project.id, User.current.allowed_to?(:view_time_entries, project)] }
         end
         batch.each do |issue|
           scanned += 1
@@ -181,8 +208,12 @@ class PerformanceDashboardController < ApplicationController
             end
           end
           next if @metric == 'owner_changes'
-          # Snapshot each month independently, including tickets since reassigned
-          # away from a selected owner. Only aggregate totals survive the batch.
+          if live_candidate_filter
+            owner = visible_values.find { |value| value.custom_field.id == 57 }
+            next unless requested_set.include?(owner.value.to_s)
+          end
+          # Snapshot each month independently under the current-owner rule.
+          # Only aggregate totals survive the batch.
           if @delivery_trend
             @delivery_trend.each_with_index do |point, point_index|
               historical_row = TicketJourneyPerformance.snapshot(issue, point[:date], statuses,
@@ -269,11 +300,13 @@ class PerformanceDashboardController < ApplicationController
         end
       end
     end
-    Rails.logger.info("Performance candidate scan: #{scanned} tickets, #{(Process.clock_gettime(Process::CLOCK_MONOTONIC) - scan_started).round(3)}s")
+    scan_label = @ad_hoc ? 'Performance candidate' : "Live #{@performance_tab.titleize}"
+    Rails.logger.info("#{scan_label} scan: #{(Process.clock_gettime(Process::CLOCK_MONOTONIC) - scan_started).round(3)}s " \
+      "(mode=#{live_candidate_filter ? 'candidate' : 'full'}, scanned=#{scanned}, rows=#{rows.size})")
     TicketJourneyPerformanceReturns.finish_trend!(@return_trend) if @return_trend
     TicketJourneyPerformance.finish_delivery_trend!(@delivery_trend) if @delivery_trend
     TicketJourneyPerformanceTime.finish_trend!(@time_trend) if @time_trend
-    member_ids = Member.where(project_id: performance_project_ids).pluck(:user_id)
+    member_ids ||= Member.where(project_id: performance_project_ids).pluck(:user_id)
     @owners = alphabetical_owners(User.active.where(id: (owner_ids.to_a + member_ids).uniq))
     # Active-only is a dropdown rule, not an access restriction. Resolve saved
     # links separately, but only for owners found on visible in-scope tickets.
@@ -924,6 +957,11 @@ class PerformanceDashboardController < ApplicationController
       TicketJourneyPerformance.native_issue_field_reader?
   end
 
+  def live_candidate_filter_enabled?
+    !@ad_hoc && ENV.fetch('REDMINE_LIVE_CANDIDATE_FILTER', '1') == '1' &&
+      TicketJourneyPerformance.native_issue_field_reader?
+  end
+
   # Audit only: stabilize unordered hash keys (including array/date keys), but
   # retain row/entry order and values. Never log the payload itself.
   def periodic_audit_value(value)
@@ -1389,8 +1427,10 @@ class PerformanceDashboardController < ApplicationController
   def discover_owner_ids(scope)
     started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
     owners = Set.new
+    scanned = 0
     Issue.uncached do
       scope.find_in_batches(batch_size: TicketJourneyPerformance::BATCH_SIZE) do |batch|
+        scanned += batch.size
         field_values = TicketJourneyPerformance.batch_field_values(batch)
         batch.each do |issue|
           value = field_values.fetch(issue.id).find { |entry| entry.custom_field.id == 57 }
@@ -1400,7 +1440,7 @@ class PerformanceDashboardController < ApplicationController
         end
       end
     end
-    Rails.logger.info("Performance owner discovery: #{(Process.clock_gettime(Process::CLOCK_MONOTONIC) - started).round(3)}s")
+    Rails.logger.info("Performance owner discovery: #{(Process.clock_gettime(Process::CLOCK_MONOTONIC) - started).round(3)}s (scanned=#{scanned})")
     owners
   end
 

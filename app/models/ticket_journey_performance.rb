@@ -154,15 +154,38 @@ class TicketJourneyPerformance
   # This is only a superset: the existing field/time visibility and Ruby
   # selection must still run before any ticket contributes to a report.
   def self.periodic_candidate_scope(scope, owner_ids, member_ids:, user:, first_day: nil, last_day: nil)
-    ignored = member_ids.map(&:to_s) + User.where.not(id: User.active.select(:id)).pluck(:id).map(&:to_s)
-    owners = CustomValue.where(customized_type: 'Issue', custom_field_id: 57)
-    discovery = owners.where.not(value: ignored).where.not(value: nil).where.not(value: '')
-    candidates = scope.where(id: owners.where(value: owner_ids).or(discovery).select(:customized_id))
+    candidates = owner_discovery_candidate_scope(scope, owner_ids, member_ids: member_ids)
     if first_day && last_day
       # Include zero/invalid entries too; the existing loader classifies them.
       booked = TimeEntry.visible(user).where(user_id: owner_ids, spent_on: first_day..last_day)
         .reselect('time_entries.issue_id').unscope(:order)
       candidates = candidates.or(scope.where(id: booked))
+    end
+    candidates
+  end
+
+  # Only owners who can change the picker or validate a requested saved link
+  # need visibility-checked discovery. member_ids must contain active members.
+  def self.owner_discovery_candidate_scope(scope, owner_ids, member_ids:)
+    ignored = member_ids.map(&:to_s) + User.where.not(id: User.active.select(:id)).pluck(:id).map(&:to_s)
+    owners = CustomValue.where(customized_type: 'Issue', custom_field_id: 57)
+    discovery = owners.where.not(value: ignored).where.not(value: nil).where.not(value: '')
+    scope.where(id: owners.where(value: owner_ids).or(discovery).select(:customized_id))
+  end
+
+  # Live snapshots (including every trend month) use the current owner. The
+  # only additional historical population is the owner-change audit. Do not
+  # restrict status, due date, or actual report history here.
+  def self.live_candidate_scope(scope, owner_ids, audit_start: nil, audit_end: nil)
+    current = CustomValue.where(customized_type: 'Issue', custom_field_id: 57, value: owner_ids).select(:customized_id)
+    candidates = scope.where(id: current)
+    if audit_start && audit_end
+      changes = JournalDetail.joins(:journal)
+        .where(journals: { journalized_type: 'Issue', created_on: audit_start.in_time_zone.beginning_of_day..audit_end.in_time_zone.end_of_day },
+          property: 'cf', prop_key: '57')
+        .where('journal_details.old_value IN (?) OR journal_details.value IN (?)', owner_ids, owner_ids)
+        .select('journals.journalized_id')
+      candidates = candidates.or(scope.where(id: changes))
     end
     candidates
   end
@@ -190,8 +213,8 @@ class TicketJourneyPerformance
     end
   end
 
-  # A broad SQL candidate set, followed by exact historical reconstruction.
-  # Current-owner-only filtering would lose tickets reassigned after report date.
+  # Legacy broad candidate set, also used for detail-owner discovery. History
+  # matches preserve the previous-owner audit population, not ownership of KPIs.
   def self.candidate_scope(scope, owner_ids)
     scoped_ids = scope.reselect('issues.id').unscope(:order)
     current = CustomValue.where(customized_type: 'Issue', custom_field_id: 57, value: owner_ids,

@@ -1,14 +1,28 @@
 # Known issues and evidence
 
+- Live candidate/discovery improvement implemented locally 26 December 2026,
+  enabled by default with optional rollback. It narrows discovery, bounds the
+  historical candidate population to the existing owner-change audit window,
+  and skips ticket-based Time loading for audit-only tickets. The independent
+  logged-user trend is unchanged. User logs before the change show unlabeled
+  non-Periodic requests of approximately 9–12s; exact Live tab attribution
+  requires the new labeled log lines. Added parity tests; Ruby/test Redmine,
+  deployed timings, contributor-level reconciliation and restricted-user
+  verification remain pending.
+
 - Periodic candidate filtering: user diagnostics on 26 December 2026 reported
   8,618 scoped tickets, 450 selected-owner candidates, 551 Time candidates,
   6,792 blank/missing owners and no active owner outside project membership.
   These are administrator-level raw counts, not confirmed visible report rows.
   Local default-enabled prefilter, optional full-scan fallback, optional digest
   logging and parity tests implemented. No service settings required.
-  No server deployment, report equivalence or new timings have
-  been verified. Actual candidate count may include extra discovery tickets.
-  Ruby/test Redmine execution is pending.
+  User-confirmed deployment and screenshots/logs on 26 December: Tickets
+  6.604s to 1.519s (866 to 140 queries, 384 scanned), Returns 6.409s to 1.474s
+  (865 to 140 queries, 384 scanned), Time 12.380s to 3.951s (1194 to 218
+  queries, 472 scanned). Visible headline values matched (65 expected, 55
+  completed expected, 59 total done, 10 debt, 6 returns, 372.5 logged hours).
+  This is one before/after request per tab, not proof of complete parity;
+  contributor-level, restricted-user and Ruby/test Redmine verification pending.
 
 - Developer of the Month V01HA native provisional report implemented locally with
   an opt-in permission, shared Periodic scan, scorecards, QA flags and CSV. No

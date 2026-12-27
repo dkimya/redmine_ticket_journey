@@ -73,6 +73,32 @@ class TicketJourneyPerformanceScanTest < ActiveSupport::TestCase
     assert_equal '2', snapshot[:owner_id]
   end
 
+  test 'live candidates retain current owners and only audit-window historical matches' do
+    first, last = Date.new(2026, 5, 1), Date.new(2026, 9, 30)
+    @issues.zip([first, first - 1]).each do |issue, day|
+      journal = Journal.create!(journalized: issue, user: User.find(1), created_on: day.in_time_zone.beginning_of_day)
+      journal.details.create!(property: 'cf', prop_key: '57', old_value: '1', value: '2')
+    end
+    assert_equal @issues.map(&:id).sort, TicketJourneyPerformance.candidate_scope(@scope, ['1']).pluck(:id).sort
+    assert_empty TicketJourneyPerformance.live_candidate_scope(@scope, ['1']).pluck(:id)
+    assert_equal [@issues.first.id], TicketJourneyPerformance.live_candidate_scope(@scope, ['1'], audit_start: first, audit_end: last).pluck(:id)
+
+    CustomValue.find_by!(customized_type: 'Issue', customized_id: @issues.last.id, custom_field_id: 57).update!(value: '1')
+    assert_equal [@issues.last.id], TicketJourneyPerformance.live_candidate_scope(@scope, ['1']).pluck(:id)
+    assert_equal @issues.map(&:id).sort, TicketJourneyPerformance.live_candidate_scope(@scope, ['1'], audit_start: first, audit_end: last).pluck(:id).sort
+    assert_empty TicketJourneyPerformance.live_candidate_scope(Issue.none, ['1'], audit_start: first, audit_end: last).pluck(:id)
+  end
+
+  test 'live discovery can skip active members but keeps nonmembers and selected inactive owners' do
+    User.find(1).update_column(:status, Principal::STATUS_ACTIVE)
+    User.find(2).update_column(:status, Principal::STATUS_ACTIVE)
+    CustomValue.find_by!(customized_type: 'Issue', customized_id: @issues.first.id, custom_field_id: 57).update!(value: '1')
+    assert_equal [@issues.last.id], TicketJourneyPerformance.owner_discovery_candidate_scope(@scope, [], member_ids: ['1']).pluck(:id)
+    User.find(2).update_column(:status, Principal::STATUS_LOCKED)
+    assert_empty TicketJourneyPerformance.owner_discovery_candidate_scope(@scope, [], member_ids: ['1']).pluck(:id)
+    assert_equal [@issues.last.id], TicketJourneyPerformance.owner_discovery_candidate_scope(@scope, ['2'], member_ids: ['1']).pluck(:id)
+  end
+
   test 'metric prefilters preserve date boundaries and leave weight contributors unfiltered' do
     @issues.first.update_columns(due_date: @date + 2)
     @issues.last.update_columns(due_date: @date + 3)

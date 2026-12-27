@@ -10,6 +10,7 @@ class PerformanceDashboardTest < ActionController::TestCase
     @project.enabled_module_names = @project.enabled_module_names | ['ticket_journey']
     # These controller/render tests already supply synthetic snapshots. Keep
     # candidate SQL isolated here; real database coverage lives in scan_test.
+    @controller.stubs(:live_candidate_filter_enabled?).returns(false)
     @controller.define_singleton_method(:candidate_issues) { |scope, owner_ids| scope }
     @controller.stubs(:discover_owner_ids).returns(Set['1', '2'])
   end

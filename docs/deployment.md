@@ -1,12 +1,47 @@
 # Deployment and verification
 
+## Live candidate and discovery filtering (26 December 2026)
+
+Standard Live Tickets, Returns and Time now default to a reduced candidate
+and owner-discovery scope. No migration, index, service setting or permission
+change is required. Ad-Hoc and other reports retain their existing paths.
+Test on a configured **test Redmine root** with the plugin suite, including
+`live_candidate_parity_test.rb` and `ticket_journey_performance_scan_test.rb`.
+Never run the test suite against production data.
+
+Capture before/after all three Live tabs and their drill-downs using identical
+viewer, project, owners, report day, settings and unchanged source data. Require
+matching team/individual metrics, trend points, contributor IDs, owner picker,
+and five-month owner-change audit IDs and event dates. In particular, test a
+ticket reassigned away within the audit window, an older reassignment, a
+currently unowned ticket with booked hours, inactive requested owners,
+nonmember active owners, hidden field/time/issue visibility and closed branches.
+The independent selected-user logged-hours trend must include tickets outside
+the current-owner population as before. Verify Periodic and Ad-Hoc regression
+behavior as well. Warm multiple requests before comparing timings.
+
+Monitor `Performance owner discovery`, `Live Tickets scan`, `Live Returns scan`,
+`Live Time scan` and `Completed` in Puma logs, correlating request IDs. For example:
+
+```bash
+tail -n 0 -F /opt/redmine/log/puma.stdout.log | grep --line-buffered -E 'Performance owner discovery:|Live .*scan:|Periodic .*scan:|Completed [0-9]{3}'
+```
+
+Normal requests should show `mode=candidate`. For emergency fallback, set
+`REDMINE_LIVE_CANDIDATE_FILTER=0` in the web-service environment and restart;
+this restores the previous broad Live scan and discovery without affecting
+Periodic. Remove the override to re-enable. An installed override of the native
+issue custom-field reader automatically retains the prior path. Keep the prior
+plugin files for rollback; no data rollback is needed.
+
 ## Periodic candidate filtering (26 December 2026)
 
 The optimized path is **enabled by default**; deploying the files and
 restarting requires no environment settings. No migration, indexes,
 permissions or business settings change. Standard
-Periodic Tickets, Returns and Time (including drill-downs) are covered; Live,
-Ad-Hoc and Developer of the Month are unchanged. If an installed plugin
+Periodic Tickets, Returns and Time (including drill-downs) are covered; Ad-Hoc
+and Developer of the Month are unchanged. Live has a separate optimization
+described above. If an installed plugin
 overrides the native issue custom-field reader, the full scan remains active.
 
 1. On a configured **test Redmine root**, run the plugin suite (the candidate

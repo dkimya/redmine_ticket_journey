@@ -1,5 +1,21 @@
 # Reporting rules
 
+## Live scan candidate and owner discovery (performance only)
+
+Standard Live reports keep current CF 57 attribution for every snapshot and
+trend month. The picker starts with active project members; visibility-checked
+discovery retains nonmember candidates and explicitly requested inactive owners
+but need not load issues that cannot change the picker or requested-link check.
+For metric requests, discovery still intersects the original broad owner/history
+scope. Calculation candidates are current selected owners plus journal owner
+matches within the existing five-completed-month audit window where the audit
+is shown. All existing visibility checks, exact event selection, history loading,
+dates, statuses, weights and due-date rules remain authoritative. Audit-only
+tickets are excluded from ticket-based time loading, not from the audit itself.
+The separate project-wide booked-user trend is unchanged and still includes
+visible linked tickets regardless of current owner. Ad-Hoc uses its prior scan.
+No new fields, indexes, permissions or settings. See deployment verification.
+
 ## Periodic scan candidate prefilter (performance only)
 
 The default-enabled standard Periodic SQL prefilter preserves current Ticket Owner
@@ -9,7 +25,8 @@ visible period time entry (including zero/invalid hours). The existing
 visible project/issue/tracker/RED scope and per-ticket field visibility/Ruby
 selection remain authoritative. No RSD creation-date restriction, current
 status restriction, global inactive-owner exclusion, changed journal cutoff
-or metric formula is introduced. Live, Ad-Hoc and award scope are unchanged.
+or metric formula is introduced. Ad-Hoc and award scope are unchanged; the
+separate Live optimization is documented above.
 The optimized path falls back to the full scan for overridden native field
 readers. See [deployment and parity checks](deployment.md).
 
