@@ -73,16 +73,20 @@ An approved frozen snapshot/approval workflow and optional Word export are futur
 work, pending confirmation. No MCP or external API is involved.
 
 Confidential access requires the separate `view_developer_of_the_month` project
-role permission plus the configured source comparison/headline and relevant
-drill-down levels on Tickets, Returns and Time. No existing role receives this
-permission automatically. Descendants must be visible, outside closed branches,
-and have the award permission and at least the corresponding root source levels.
+role permission on the selected report project plus the configured source
+comparison/headline and relevant drill-down levels on Tickets, Returns and Time.
+No existing role receives this permission automatically. As Hadi confirmed on
+29 December 2026, the award and its source reports share the Dashboard-enabled
+project population. A descendant need not separately grant the award permission
+to contribute to an authorized parent award report, but still needs all
+corresponding source permissions at the required/root levels. Directly opening
+the descendant's award report requires its own confidential permission.
 Native issue, custom-field and time visibility still apply. Direct HTML and CSV
 requests share the same checks; source links appear only for authorized matching
 project scope. Compare the award's authorized project IDs with each standard
 Periodic source tab before scoring. When scopes differ, show the permitted raw
 inputs as partial, hold the affected criterion's points and the leader, and
-expose the scope difference in HTML and CSV. Do not widen award permissions or
+expose the scope difference in HTML and CSV. Do not grant role permissions or
 change source calculations automatically. Normal Redmine administrator behavior
 remains intact.
 
@@ -105,11 +109,17 @@ The same filters apply to charts and drill-downs, including the independent
 Live Time logged-hours trend and the QA Task Feedback section. Detail column
 and grouping options affect only the displayed list.
 
-## Performance role access
+## Shared dashboard project scope and Performance role access
 
-All Performance report modes use the current project hierarchy and omit closed
-projects and their entire branches, even when a descendant still has Active
-status. This applies to historical dates, selectors, totals and drill-downs.
+All native PMO and Performance report modes (including the award) use the same
+base project scope: the selected project and its visible descendants at any
+depth with the **Dashboard** module (`ticket_journey`) enabled. Closed projects
+and their entire branches are omitted, even when a descendant is Active.
+A module-disabled project is excluded individually; an enabled descendant
+under a disabled but open parent remains eligible. This applies to historical
+dates, selectors, totals, drill-downs and exports. Native issue and time-entry
+visibility still apply. Explicit PMO saved/report filters may narrow this
+population; they cannot widen it. The ordinary Redmine Issues list is unchanged.
 
 Each Performance tab has its own cumulative Levels 1–3 in Redmine's project
 role permissions. The Detail Levels catalog in plugin settings sets the minimum

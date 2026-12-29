@@ -36,17 +36,20 @@ class PerformanceDashboardTest < ActionController::TestCase
     active_leaf = Project.create!(name: 'Active leaf', identifier: 'active-performance-leaf', parent: active)
     closed = Project.create!(name: 'Closed branch', identifier: 'closed-performance-branch', parent: @project)
     closed_leaf = Project.create!(name: 'Active beneath closed', identifier: 'closed-performance-leaf', parent: closed)
+    disabled = Project.create!(name: 'Dashboard disabled branch', identifier: 'disabled-performance-branch', parent: @project)
+    enabled_leaf = Project.create!(name: 'Enabled beneath disabled', identifier: 'enabled-performance-leaf', parent: disabled)
+    [active, active_leaf, closed, closed_leaf, enabled_leaf].each { |project| project.enabled_module_names |= ['ticket_journey'] }
+    disabled.enabled_module_names -= ['ticket_journey']
     closed.update_column(:status, Project::STATUS_CLOSED)
-    closed_leaf.enabled_module_names |= ['ticket_journey']
 
-    retained = [@project.id, active.id, active_leaf.id]
+    retained = [@project.id, active.id, active_leaf.id, enabled_leaf.id]
     modes = [{}, { dashboard_type: 'periodic' }, { ad_hoc: '1', rsd: '' }, { ad_hoc: '1' }]
     modes.each do |mode|
       get :index, params: { project_id: @project.identifier }.merge(mode)
       assert_response :success
       ids = @controller.send(:performance_project_ids).pluck(:id)
       assert_equal retained, retained & ids
-      assert_empty [closed.id, closed_leaf.id] & ids
+      assert_empty [closed.id, closed_leaf.id, disabled.id] & ids
       assert_select '.performance-context', text: /subprojects outside closed branches/
     end
 
@@ -961,6 +964,7 @@ class PerformanceDashboardTest < ActionController::TestCase
     grandchild = Project.create!(name: 'Performance grandchild', identifier: 'performance-grandchild', parent: child, is_public: true)
     hidden = Project.create!(name: 'Performance hidden', identifier: 'performance-hidden', parent: root, is_public: false)
     outsider = Project.create!(name: 'Performance outside', identifier: 'performance-outside', is_public: true)
+    [root, child, grandchild, hidden, outsider].each { |project| project.enabled_module_names |= ['ticket_journey'] }
     @controller.instance_variable_set(:@project, root.reload)
     User.stubs(:current).returns(User.anonymous)
     ids = @controller.send(:performance_project_ids).pluck(:id)
@@ -972,6 +976,7 @@ class PerformanceDashboardTest < ActionController::TestCase
   test 'parent drill down includes nested project ticket and project link exactly once' do
     child = Project.create!(name: 'Performance child', identifier: 'performance-test-child', parent: @project)
     grandchild = Project.create!(name: 'Performance nested', identifier: 'performance-test-nested', parent: child)
+    [child, grandchild].each { |project| project.enabled_module_names |= ['ticket_journey'] }
     issue = Issue.find(1)
     issue.tracker.update!(name: 'Bug')
     issue.update_columns(project_id: grandchild.id)
@@ -989,6 +994,7 @@ class PerformanceDashboardTest < ActionController::TestCase
 
   test 'initial selector includes a child-only member once without scanning issues' do
     child = Project.create!(name: 'Performance member child', identifier: 'performance-member-child', parent: @project)
+    child.enabled_module_names |= ['ticket_journey']
     user = User.find(2)
     Member.where(project_id: @project.id, user_id: user.id).destroy_all
     Member.create!(project: child, principal: user, roles: [Role.find(1)])

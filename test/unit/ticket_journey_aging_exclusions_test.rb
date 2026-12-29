@@ -62,7 +62,7 @@ class TicketJourneyAgingExclusionsTest < ActiveSupport::TestCase
     assert_nil owners.first[:oldest_age]
     assert_nil totals[:avg_age]
     assert_nil totals[:oldest_age]
-    @controller.instance_variable_set(:@query, stub(issues: [@normal, @ongoing]))
+    @controller.stubs(:dashboard_query_issues).returns([@normal, @ongoing])
     assert_equal [@normal], @controller.send(:aging_risk_issues)
   end
 

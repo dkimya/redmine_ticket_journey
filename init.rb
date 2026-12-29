@@ -5,6 +5,7 @@ require_relative 'lib/ticket_journey/hooks'
 require_relative 'lib/ticket_journey/performance_settings'
 require_relative 'lib/ticket_journey/performance_access'
 require_relative 'lib/ticket_journey/developer_award'
+require_relative 'lib/ticket_journey/dashboard_scope'
 require_relative 'lib/ticket_journey/working_calendar'
 
 Setting.include TicketJourney::PerformanceSettings unless Setting < TicketJourney::PerformanceSettings

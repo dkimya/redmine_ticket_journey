@@ -56,10 +56,35 @@ class DeveloperAwardTest < ActionController::TestCase
     assert_response :forbidden
   end
 
-  test 'parent permission does not expose a child with ordinary performance access' do
+  test 'award needs no separate child grant when all source levels match' do
+    child = Project.create!(name: 'Shared source child', identifier: 'shared-source-award-child', parent: @project)
+    child.enabled_module_names |= ['ticket_journey']
+    Member.create!(project: child, principal: @actor, roles: [@role])
+    reviewer = Role.create!(name: 'Parent award reviewer', permissions: @role.permissions | [:view_developer_of_the_month])
+    member = Member.find_by!(project: @project, user: @actor)
+    member.role_ids = [reviewer.id]
+    member.save!
+    get :developer_award, params: { project_id: @project.identifier }
+    assert_response :success
+    assert_includes @controller.instance_variable_get(:@award_project_ids), child.id
+    @controller.instance_variable_get(:@developer_award_source_ids).each_value do |ids|
+      assert_includes ids, child.id
+    end
+    assert_empty @controller.instance_variable_get(:@award_scope_differences)
+    assert_select '.developer-award-scope-warning', count: 0
+  end
+
+  test 'parent award permission includes dashboard-enabled children with matching source access only' do
     child = Project.create!(name: 'Award restricted child', identifier: 'award-restricted-child', parent: @project)
     child.enabled_module_names |= ['ticket_journey']
     Member.create!(project: child, principal: @actor, roles: [@role])
+    disabled = Project.create!(name: 'Dashboard disabled child', identifier: 'dashboard-disabled-award-child', parent: @project)
+    disabled.enabled_module_names -= ['ticket_journey']
+    Member.create!(project: disabled, principal: @actor, roles: [@role])
+    limited = Project.create!(name: 'Limited source child', identifier: 'limited-source-award-child', parent: @project)
+    limited.enabled_module_names |= ['ticket_journey']
+    limited_role = Role.create!(name: 'Tickets only reviewer', permissions: [:view_issues, :view_performance_tickets_level_3])
+    Member.create!(project: limited, principal: @actor, roles: [limited_role])
     reviewer = Role.create!(name: 'Confidential award review', permissions: @role.permissions | [:view_developer_of_the_month])
     member = Member.find_by!(project: @project, user: @actor)
     member.role_ids = [reviewer.id]
@@ -68,11 +93,19 @@ class DeveloperAwardTest < ActionController::TestCase
     assert_response :success
     projects = @controller.instance_variable_get(:@developer_award_project_access_ids)
     assert_includes projects, @project.id
-    assert_not_includes projects, child.id
+    assert_includes projects, child.id
+    assert_not_includes projects, disabled.id
+    assert_not_includes projects, limited.id
     differences = @controller.instance_variable_get(:@award_scope_differences)
-    %w[tickets returns time].each do |tab|
-      assert_includes differences.fetch(tab).fetch(:source_only), child.id
-    end
+    assert_includes differences.fetch('tickets').fetch(:source_only), limited.id
+    assert_not_includes differences.fetch('tickets').fetch(:source_only), child.id
+    assert_not_includes differences.fetch('tickets').fetch(:source_only), disabled.id
     assert_select '.developer-award-scope-warning', text: /Project scope mismatch/
+    # The parent grant authorizes this parent report, not a new direct award
+    # report on a child whose role has ordinary Performance access only.
+    get :developer_award, params: { project_id: child.identifier }
+    assert_response :forbidden
+    get :developer_award, params: { project_id: child.identifier, owner_ids: [@actor.id], format: 'csv' }
+    assert_response :forbidden
   end
 end

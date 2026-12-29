@@ -1458,21 +1458,15 @@ class PerformanceDashboardController < ApplicationController
   # project objects. Visibility and Issue.visible still apply independently.
   # A subquery avoids duplicate tickets/users belonging to multiple memberships.
   def performance_visible_project_scope
-    scope = Project.visible(User.current).where('projects.lft >= ? AND projects.rgt <= ?', @project.lft, @project.rgt)
-    # Include the candidate itself in the ancestor check. Looking outside the
-    # selected subtree also covers a report opened directly on a closed branch.
-    scope.where(<<~SQL, Project::STATUS_CLOSED)
-      NOT EXISTS (
-        SELECT 1 FROM projects closed_branch
-        WHERE closed_branch.status = ?
-          AND closed_branch.lft <= projects.lft
-          AND closed_branch.rgt >= projects.rgt
-      )
-    SQL
+    TicketJourney::DashboardScope.projects(@project, User.current)
   end
 
   def developer_award_allowed?(project)
     return false unless User.current.logged? && User.current.allowed_to?(TicketJourney::DeveloperAward::PERMISSION, project)
+    developer_award_source_allowed?(project)
+  end
+
+  def developer_award_source_allowed?(project)
     return true if User.current.admin?
     access = TicketJourney::PerformanceAccess
     # Award comparisons cannot bypass the source tabs' configured comparison
@@ -1493,8 +1487,9 @@ class PerformanceDashboardController < ApplicationController
     !@award_scope_differences.key?(tab)
   end
 
-  # Compare permissions without loading issues or time entries. Never widen
-  # the confidential award scope to match an ordinary Performance report.
+  # Compare source permissions without loading issues or time entries. The
+  # confidential award grant is checked at the selected report project, while
+  # every contributing project must satisfy all source-access requirements.
   def prepare_developer_award_scope
     @award_project_ids = performance_project_ids.pluck(:id).sort
     projects = performance_visible_project_scope.to_a
@@ -1516,7 +1511,7 @@ class PerformanceDashboardController < ApplicationController
   def performance_project_ids
     scope = performance_visible_project_scope
     if @developer_award
-      ids = @developer_award_project_access_ids ||= scope.select { |project| developer_award_allowed?(project) }.map(&:id)
+      ids = @developer_award_project_access_ids ||= scope.select { |project| developer_award_source_allowed?(project) }.map(&:id)
       return scope.where(id: ids).select(:id)
     end
     return scope.select(:id) if !@performance_tab || User.current.admin?

@@ -42,6 +42,24 @@ class TicketJourneyTimeReportPageTest < ActionController::TestCase
     assert_equal rows[1].last(5), rows[2].last(5)
   end
 
+  test 'PMO native query and project selectors exclude module-disabled descendants' do
+    enabled = Project.create!(name: 'PMO enabled child', identifier: 'pmo-enabled-child', parent: @project)
+    disabled = Project.create!(name: 'PMO disabled child', identifier: 'pmo-disabled-child', parent: @project)
+    enabled.enabled_module_names |= ['ticket_journey']
+    disabled.enabled_module_names -= ['ticket_journey']
+    included_issue, excluded_issue = Issue.find(2), Issue.find(3)
+    included_issue.update_columns(project_id: enabled.id, status_id: @issue.status_id)
+    excluded_issue.update_columns(project_id: disabled.id, status_id: @issue.status_id)
+    get :index, params: { project_id: @project.identifier, set_filter: '1', f: ['status_id'], op: { status_id: '*' }, v: { status_id: [''] } }
+    assert_response :success
+    projects = @controller.send(:project_and_subproject_ids)
+    assert_includes projects, enabled.id
+    assert_not_includes projects, disabled.id
+    ids = @controller.send(:dashboard_query_issues).map(&:id)
+    assert_includes ids, included_issue.id
+    assert_not_includes ids, excluded_issue.id
+  end
+
   test 'time entry visibility is applied before aggregation' do
     # A hidden entry must not influence either total or selected-activity hours.
     TimeEntry.expects(:visible).with(User.current).returns(TimeEntry.none)

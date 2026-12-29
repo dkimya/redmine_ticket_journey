@@ -279,7 +279,7 @@ class TicketJourneyController < ApplicationController
     @return_ticket_count = 0
     return unless @query.valid?
 
-    issues = @query.issues(
+    issues = dashboard_query_issues(
       order: "#{Issue.table_name}.id DESC",
       include: [:status, :author, :tracker, { custom_values: :custom_field }]
     )
@@ -401,7 +401,7 @@ class TicketJourneyController < ApplicationController
   # SHOW — single issue detail
   # ---------------------------------------------------------------
   def show
-    issue = Issue.includes(:status, :author, :assigned_to, :tracker).find(params[:id])
+    issue = Issue.visible(User.current).includes(:status, :author, :assigned_to, :tracker).find(params[:id])
     return render_403 unless issue.project == @project
 
     redirect_to ticket_journey_path(@project, issue_id: issue.id, view: 'detail')
@@ -833,7 +833,7 @@ class TicketJourneyController < ApplicationController
   def executive_important_closed_bug_rows(start_date, end_date)
     bugs =
       if @query&.valid?
-        @query.issues(
+        dashboard_query_issues(
           order: "#{Issue.table_name}.id ASC",
           include: [:status, :tracker, :priority, { custom_values: :custom_field }]
         ).select { |issue| issue.tracker&.name == 'Bug' }
@@ -984,7 +984,7 @@ class TicketJourneyController < ApplicationController
   def executive_technical_debt_candidate_issues
     return [] unless @query&.valid?
 
-    @query.issues(
+    dashboard_query_issues(
       order: "#{Issue.table_name}.id ASC",
       include: [:status, :tracker, :priority, { custom_values: :custom_field }]
     ).select(&:due_date)
@@ -1198,7 +1198,7 @@ class TicketJourneyController < ApplicationController
     sprint_tracker_ids = Tracker.where(name: ['Sprint']).pluck(:id)
     return [] if sprint_tracker_ids.empty?
 
-    Issue.includes(:status, :tracker)
+    Issue.visible(User.current).includes(:status, :tracker)
          .where(project_id: project_and_subproject_ids, tracker_id: sprint_tracker_ids)
          .order(Arel.sql("#{Issue.table_name}.id DESC"))
          .limit(50)
@@ -1704,7 +1704,7 @@ class TicketJourneyController < ApplicationController
 
     return [] if related_ids.empty?
 
-    Issue.includes(:status, :tracker, :priority, :assigned_to, :fixed_version, { custom_values: :custom_field })
+    Issue.visible(User.current).includes(:status, :tracker, :priority, :assigned_to, :fixed_version, { custom_values: :custom_field })
          .where(id: related_ids, project_id: project_and_subproject_ids)
          .to_a
   end
@@ -1720,7 +1720,7 @@ class TicketJourneyController < ApplicationController
   def apply_sprint_delivery_query_filters(issues)
     return issues unless @query&.valid?
 
-    filtered_ids = @query.issues(include: []).map(&:id)
+    filtered_ids = dashboard_query_issues(include: []).map(&:id)
     issues.select { |issue| filtered_ids.include?(issue.id) }
   end
 
@@ -2226,7 +2226,7 @@ class TicketJourneyController < ApplicationController
     sprint_report = sprint ? safe_compute_sprint_delivery_report(sprint, context: 'Project Control') : nil
     sprint_totals = sprint_report ? sprint_report[:totals] : {}
 
-    open_issues = @query&.valid? ? @query.issues(include: [:status, :tracker, :priority, { custom_values: :custom_field }]).to_a : []
+    open_issues = @query&.valid? ? dashboard_query_issues(include: [:status, :tracker, :priority, { custom_values: :custom_field }]).to_a : []
     return_rate = pmo_return_rate_from_issues(open_issues)
     critical_bugs_open = pmo_critical_bugs_open(bug_start_date, bug_end_date)
     high_priority_delivery_rate = pmo_high_priority_delivery_rate(sprint_report)
@@ -2345,7 +2345,7 @@ class TicketJourneyController < ApplicationController
   end
 
   def pmo_current_sprint
-    Issue.includes(:status, :tracker, :fixed_version, { custom_values: :custom_field })
+    Issue.visible(User.current).includes(:status, :tracker, :fixed_version, { custom_values: :custom_field })
          .where(project_id: project_and_subproject_ids)
          .joins(:tracker)
          .where(trackers: { name: 'Sprint' })
@@ -2379,7 +2379,7 @@ class TicketJourneyController < ApplicationController
   end
 
   def pmo_critical_bugs_open(bug_start_date, bug_end_date)
-    bugs = Issue.includes(:status, :priority, { custom_values: :custom_field })
+    bugs = Issue.visible(User.current).includes(:status, :priority, { custom_values: :custom_field })
                 .where(project_id: project_and_subproject_ids)
                 .joins(:tracker)
                 .where(trackers: { name: 'Bug' })
@@ -2412,7 +2412,7 @@ class TicketJourneyController < ApplicationController
     technical_tracker_names = TRACKER_FAMILY_DEFINITIONS[:internal][:tracker_names]
 
     projects.map do |project|
-      issues = Issue.includes(:status)
+      issues = Issue.visible(User.current).includes(:status)
                     .joins(:tracker)
                     .where(project_id: project.id)
                     .where(trackers: { name: technical_tracker_names })
@@ -2457,7 +2457,7 @@ class TicketJourneyController < ApplicationController
 
     data_quality_project_rows.map do |dq_row|
       sprint = begin
-        Issue.joins(:tracker)
+        Issue.visible(User.current).joins(:tracker)
              .where(project_id: dq_row[:project_id])
              .where(trackers: { name: 'Sprint' })
              .reject { |i| i.status&.is_closed? }
@@ -2472,7 +2472,7 @@ class TicketJourneyController < ApplicationController
 
       paused_names = STATUS_NAMES.fetch(:pending, []) + STATUS_NAMES.fetch(:on_hold, [])
       paused_status_ids = IssueStatus.where(name: paused_names).pluck(:id)
-      blocked = paused_status_ids.any? ? Issue.where(project_id: dq_row[:project_id], status_id: paused_status_ids).count : 0
+      blocked = paused_status_ids.any? ? Issue.visible(User.current).where(project_id: dq_row[:project_id], status_id: paused_status_ids).count : 0
       blocked = blocked rescue 0
 
       overall_risk = if dq_row[:missing_required_percent].to_f >= 0.3 || blocked.positive?
@@ -2523,6 +2523,9 @@ class TicketJourneyController < ApplicationController
     @query = (base_query || IssueQuery.new(name: '_'))
     @query.project = @project
     @query.build_from_params(query_params, project: @project)
+    # Include all descendants by default, even when Redmine's global Issues
+    # setting hides subprojects. An explicit saved/report filter can narrow it.
+    @query.add_filter('subproject_id', '*', ['']) unless @query.has_filter?('subproject_id')
 
     unless query_params[:query_id].present? || query_params['query_id'].present? || query_params[:c].present? || query_params['c'].present? || query_params.dig(:query, :column_names).present? || query_params.dig('query', 'column_names').present?
       @query.column_names = [:id, :subject, :status, "cf_#{TICKET_OWNER_CF_ID}"]
@@ -2599,14 +2602,18 @@ class TicketJourneyController < ApplicationController
   end
 
   def project_and_subproject_ids
-    @project_and_subproject_ids ||= @project.self_and_descendants.pluck(:id)
+    @project_and_subproject_ids ||= TicketJourney::DashboardScope.projects(@project, User.current).pluck(:id)
+  end
+
+  def dashboard_query_issues(options = {})
+    @query.issues(options.merge(conditions: { issues: { project_id: project_and_subproject_ids } }))
   end
 
   def load_issue_detail(issue_id)
     return if issue_id.blank?
 
     @detail_issue_id = issue_id.to_s
-    @issue = Issue.includes(:status, :author, :assigned_to, :tracker).find_by(id: issue_id)
+    @issue = Issue.visible(User.current).includes(:status, :author, :assigned_to, :tracker).find_by(id: issue_id)
     if @issue.nil?
       @detail_issue_error = "Issue ##{issue_id} was not found."
       return
@@ -2790,7 +2797,7 @@ class TicketJourneyController < ApplicationController
   def compute_all_durations
     return [] unless @query&.valid?
 
-    issues = @query.issues(
+    issues = dashboard_query_issues(
       order: @query.sort_clause.presence || "#{Issue.table_name}.id DESC",
       include: [:status, :author, :assigned_to, :tracker, :priority, { custom_values: :custom_field }]
     )
@@ -2853,7 +2860,7 @@ class TicketJourneyController < ApplicationController
   def project_health_issues
     return [] unless @query&.valid?
 
-    @query.issues(
+    dashboard_query_issues(
       order: "#{Issue.table_name}.id ASC",
       include: [:status, :tracker, { custom_values: :custom_field }]
     )
@@ -2933,7 +2940,7 @@ class TicketJourneyController < ApplicationController
   end
 
   def owner_workload_issues
-    @query.issues(
+    dashboard_query_issues(
       order: "#{Issue.table_name}.id ASC",
       include: [:status, :tracker, :priority, { custom_values: :custom_field }]
     ).reject { |issue| issue.status&.is_closed? }
@@ -2950,7 +2957,7 @@ class TicketJourneyController < ApplicationController
   def compute_time_utilization_report(start_date, end_date)
     return empty_time_utilization_report(start_date, end_date) unless @query&.valid?
 
-    issues = @query.issues(
+    issues = dashboard_query_issues(
       order: "#{Issue.table_name}.id ASC",
       include: [:status, :tracker, :priority, :fixed_version, { custom_values: :custom_field }]
     )
@@ -3311,7 +3318,7 @@ class TicketJourneyController < ApplicationController
   end
 
   def aging_risk_issues
-    @query.issues(
+    dashboard_query_issues(
       order: "#{Issue.table_name}.id ASC",
       include: [:status, :author, :tracker, :priority, { custom_values: :custom_field }]
     ).reject { |issue| issue.status&.is_closed? || !TicketJourneyPerformance.aging_eligible?(issue.status&.name) }
@@ -3527,7 +3534,7 @@ class TicketJourneyController < ApplicationController
   end
 
   def priority_risk_issues
-    @query.issues(
+    dashboard_query_issues(
       order: "#{Issue.table_name}.id ASC",
       include: [:status, :tracker, :priority, { custom_values: :custom_field }]
     ).reject { |issue| issue.status&.is_closed? }
@@ -3994,7 +4001,7 @@ class TicketJourneyController < ApplicationController
   def release_readiness_issues
     return [] unless @query&.valid?
 
-    @query.issues(
+    dashboard_query_issues(
       order: "#{Issue.table_name}.id ASC",
       include: [:status, :fixed_version, :priority, { custom_values: :custom_field }]
     )
@@ -4138,7 +4145,7 @@ class TicketJourneyController < ApplicationController
   end
 
   def data_quality_issues
-    @query.issues(
+    dashboard_query_issues(
       order: "#{Issue.table_name}.id ASC",
       include: [:project, :status, :tracker, :priority, :fixed_version, { custom_values: :custom_field }]
     )
@@ -4237,7 +4244,7 @@ class TicketJourneyController < ApplicationController
   end
 
   def status_snapshot_issues(snapshot_time)
-    @query.issues(
+    dashboard_query_issues(
       order: "#{Issue.table_name}.id ASC",
       include: [:project, :status, :tracker, :priority, { custom_values: :custom_field }]
     ).select { |issue| issue.created_on.blank? || issue.created_on <= snapshot_time }
@@ -4612,12 +4619,12 @@ class TicketJourneyController < ApplicationController
   def compute_bug_analysis_report(start_date, end_date, use_query: true)
     bugs =
       if use_query && @query&.valid?
-        @query.issues(
+        dashboard_query_issues(
           order: "#{Issue.table_name}.id ASC",
           include: [:status, :tracker, :priority, { custom_values: :custom_field }]
         ).select { |issue| issue.tracker&.name == 'Bug' }
       elsif !use_query
-        Issue.includes(:status, :tracker, :priority, { custom_values: :custom_field })
+        Issue.visible(User.current).includes(:status, :tracker, :priority, { custom_values: :custom_field })
              .where(project_id: project_and_subproject_ids)
              .joins(:tracker)
              .where(trackers: { name: 'Bug' })
@@ -5128,7 +5135,7 @@ class TicketJourneyController < ApplicationController
   def flow_report_issues
     return [] unless @query&.valid?
 
-    issues = @query.issues(
+    issues = dashboard_query_issues(
       order: "#{Issue.table_name}.id ASC",
       include: [:status, :tracker, { custom_values: :custom_field }]
     )
@@ -5792,7 +5799,7 @@ class TicketJourneyController < ApplicationController
   end
 
   def owner_performance_issues
-    issues = @query.issues(
+    issues = dashboard_query_issues(
       order: "#{Issue.table_name}.id ASC",
       include: [:project, :status, :author, :assigned_to, :tracker, :priority, { custom_values: :custom_field }]
     )

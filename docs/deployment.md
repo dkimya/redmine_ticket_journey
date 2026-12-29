@@ -93,6 +93,14 @@ Tickets, Returns and Time comparison/headline and relevant drill-down levels
 permissions. Configure optional award weights, targets and eligibility thresholds
 in the plugin settings; this is not a grant mechanism.
 
+The confidential permission is required on the selected report project, not
+separately on every descendant contributing to that report. PMO, Performance
+and the award share the current visible, Dashboard-enabled project hierarchy
+outside closed branches. Descendants still require the applicable Performance
+source levels and native data visibility; direct child award URLs still require
+a child award grant. Check disabled modules, enabled grandchildren under a
+disabled open parent, closed branches and explicitly narrowed PMO filters.
+
 Test with an administrator, ordinary Performance viewer, award-only viewer,
 authorized reviewer, and a child project without the award grant. Verify both
 navigation and direct `/projects/:project_id/performance/developer_of_the_month`
@@ -104,8 +112,8 @@ use production data for tests or treat a provisional export as official approval
 
 If a project-scope mismatch is reported, expand the scope comparison and review
 the source-only project IDs with the administrator. Verify enabled modules and
-the intended reviewer's award and source permissions in those projects; grant
-access only if authorized. Compare the same owner/month and login, including
+the intended reviewer's source permissions in those projects; grant access only
+if authorized. Compare the same owner/month and login, including
 ExpectedIDs and CompletedIDs in the award CSV against Periodic Tickets. A
 partial award scope must not earn points for the affected criteria.
 

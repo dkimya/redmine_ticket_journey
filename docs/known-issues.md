@@ -51,6 +51,18 @@
   and CSV scope evidence locally; verify matching authorized scopes and exact
   contributor IDs before closing the feedback. No permissions were changed.
 
+  Follow-up server checks on Dec 29 confirmed nine projects in each Periodic
+  source and five in the award for Davood. Project IDs 159, 217, 240 and 246 all
+  had Dashboard enabled but denied the separate child award permission. Hadi
+  confirmed common scope for both reports and inclusion of Dashboard-enabled
+  subprojects across dashboards. Implemented a shared visible/module-enabled
+  scope locally, with the confidential award grant checked on the selected
+  project and existing source-access checks retained for descendants. PMO
+  query/direct issue populations also use the shared scope. No role grants,
+  scoring changes or migrations. Test Redmine and deployed contributor parity
+  remain to be verified; different source permissions can still cause partial
+  coverage, which must remain pending.
+
 The supplied screenshot confirms Live QA renders with report results on the
 host. The follow-up layout places date filters inside the header and caps the
 queue's height, with the oldest tickets first. That layout still needs a host
