@@ -56,6 +56,28 @@ class PeriodicCandidateParityTest < ActionController::TestCase
     ENV['REDMINE_PERIODIC_CANDIDATE_FILTER'] = previous
   end
 
+  test 'award delivery matches single-owner Periodic Tickets in the same project scope' do
+    Project.where('lft >= ? AND rgt <= ?', @project.lft, @project.rgt).each do |project|
+      project.enabled_module_names |= ['ticket_journey']
+    end
+    params = { project_id: @project.identifier, dashboard_type: 'periodic', tab: 'tickets',
+      rsd: @first.iso8601, red: @last.iso8601, owner_ids: ['1'] }
+    get :index, params: params
+    assert_response :success
+    source = @controller.instance_variable_get(:@periodic_report)
+    assert_includes source[:sets]['completed'].pluck(:id), @issues.first.id
+
+    get :developer_award, params: { project_id: @project.identifier, month: '2020-01', owner_ids: %w[1 2] }
+    assert_response :success
+    assert_empty @controller.instance_variable_get(:@award_scope_differences)
+    entry = @controller.instance_variable_get(:@award_entries).find { |row| row[:owner].id == 1 }
+    assert_equal source[:summaries]['expected'], entry[:expected]
+    assert_equal source[:summaries]['completed'], entry[:completed]
+    assert_equal source[:sets]['expected'].pluck(:id).sort, entry[:evidence]['delivery'].pluck(:id).sort
+    assert_equal source[:sets]['completed'].pluck(:id).sort, entry[:completed_ids].sort
+    assert_equal 'Pass', entry[:criteria]['delivery'][:check]
+  end
+
   %w[tickets returns time].each do |tab|
     test "#{tab} report and contributors agree between full and candidate scans" do
       params = { project_id: @project.identifier, dashboard_type: 'periodic', tab: tab,

@@ -26,6 +26,7 @@ class PerformanceDashboardController < ApplicationController
     return render_error(message: 'Developer of the Month settings are invalid. Contact an administrator.', status: 422) unless TicketJourney::DeveloperAward.valid_config?(@award_config)
     requested = Array(params[:owner_ids]).map(&:to_s).reject(&:blank?).uniq
     return render_404 unless requested.all? { |id| id.match?(/\A[1-9]\d*\z/) }
+    prepare_developer_award_scope
     @owners = alphabetical_owners(User.active.where(id: Member.where(project_id: performance_project_ids).select(:user_id)))
     @selected_owner_ids = requested
     return render_404 if request.format.csv? && requested.empty?
@@ -1155,7 +1156,6 @@ class PerformanceDashboardController < ApplicationController
 
   def render_developer_award(rows)
     @award_retrieved_at = Time.current
-    @award_project_ids = performance_project_ids.pluck(:id)
     @award_entries = @selected_owners.map do |owner|
       id = owner.id.to_s
       time = TicketJourneyPeriodicTime.owner_report(rows, id, @period_start, @period_end, @calendar, @settings,
@@ -1176,6 +1176,10 @@ class PerformanceDashboardController < ApplicationController
       unavailable['quality'] = 'No completed expected tickets.' if returns[:population].zero?
       unavailable['efficiency'] = 'Time permission or paired expected-work coverage is incomplete.' if !@periodic_time_available || time[:sets]['efficiency_excluded'].any? || efficiency[:actual].nil?
       unavailable['age'] = 'Last Owner DTC history is incomplete or no ticket was measured.' if time[:sets]['owner_dtc_excluded'].any? || age[:actual].nil?
+      { 'delivery' => 'tickets', 'quality' => 'returns', 'efficiency' => 'time', 'age' => 'time' }.each do |criterion, tab|
+        next unless @award_scope_differences.key?(tab)
+        unavailable[criterion] = ["Project scope differs from Periodic #{tab.titleize}; input is partial.", unavailable[criterion]].compact.join(' ')
+      end
       flags = returns[:sets]['returns_open'].select { |row| row[:return_count] >= 3 || row[:repeat_count] >= 2 }
       escalated = flags.select { |row| row[:return_count] >= 4 || row[:repeat_count] >= 3 }
       rules.score(actuals, @award_config, delivered_count: returns[:population], unavailable: unavailable).merge(
@@ -1187,6 +1191,9 @@ class PerformanceDashboardController < ApplicationController
     end
     @award_entries = TicketJourney::DeveloperAward.rank(@award_entries)
     @award_leader = TicketJourney::DeveloperAward.leader(@award_entries)
+    if @award_scope_differences.any?
+      @award_leader = { message: 'Selection pending: award and source-report project scopes must be reconciled.' }
+    end
     return render_developer_award_csv if request.format.csv?
     render :developer_award
   end
@@ -1196,6 +1203,7 @@ class PerformanceDashboardController < ApplicationController
     headings = %w[Month RetrievedAt ProjectIDs OwnerID Developer Rank Eligibility Score ExpectedCW CompletedCW FirstPass EligibleDelivered EfficiencyCW OwnerHours LastOwnerDTCCount]
     headings += TicketJourney::DeveloperAward::CRITERIA.keys.flat_map { |key| %w[actual target limit weight normalized points check reason].map { |field| "#{key}_#{field}" } }
     headings += %w[MinimumTickets MinimumScore ExpectedIDs CompletedIDs FirstPassIDs EfficiencyIDs DTCIDs QAFlagIDs QAEscalationIDs Status]
+    headings += %w[PeriodicTicketsProjectIDs PeriodicReturnsProjectIDs PeriodicTimeProjectIDs ScopeStatus]
     csv = CSV.generate do |out|
       out << headings
       @award_entries.each do |entry|
@@ -1205,6 +1213,8 @@ class PerformanceDashboardController < ApplicationController
         values = [@award_month, @award_retrieved_at.iso8601, @award_project_ids.join(' '), entry[:owner].id, name, entry[:rank], entry[:eligibility], entry[:total], entry[:expected][:weight], entry[:completed][:weight], entry[:returns][:sets]['returns_0'].size, entry[:returns][:population], entry[:efficiency][:delivered_weight], entry[:efficiency][:actual_effort], entry[:age][:rows].size]
         values += entry[:criteria].values.flat_map { |item| item.values_at(:actual, :target, :limit, :weight, :normalized, :points, :check, :reason) }
         values += [@award_config['award_minimum_tickets'], @award_config['award_minimum_score'], entry[:evidence]['delivery'].map { |row| row[:id] }.join(' '), entry[:completed_ids].join(' '), entry[:first_pass_ids].join(' '), entry[:evidence]['efficiency'].map { |row| row[:id] }.join(' '), entry[:evidence]['age'].map { |row| row[:id] }.join(' '), entry[:flags].map { |row| row[:id] }.join(' '), entry[:escalated].map { |row| row[:id] }.join(' '), 'Provisional - reconstructed baseline, raw QA']
+        values += %w[tickets returns time].map { |tab| @developer_award_source_ids.fetch(tab).join(' ') }
+        values << (@award_scope_differences.empty? ? 'Matched' : 'Pending - source project scopes differ')
         out << values.map { |value| value.is_a?(Rational) ? value.to_f : value }
       end
     end
@@ -1480,10 +1490,27 @@ class PerformanceDashboardController < ApplicationController
 
   def developer_award_source_link?(tab, metric)
     return false unless performance_detail_visible?(metric, tab, 'periodic')
-    source_ids = (@developer_award_source_ids ||= {})[tab] ||= performance_visible_project_scope.select do |project|
-      User.current.admin? || TicketJourney::PerformanceAccess.granted_level(User.current, project, tab) >= performance_level(tab)
-    end.map(&:id)
-    source_ids.sort == @award_project_ids.sort
+    !@award_scope_differences.key?(tab)
+  end
+
+  # Compare permissions without loading issues or time entries. Never widen
+  # the confidential award scope to match an ordinary Performance report.
+  def prepare_developer_award_scope
+    @award_project_ids = performance_project_ids.pluck(:id).sort
+    projects = performance_visible_project_scope.to_a
+    @developer_award_source_ids = %w[tickets returns time].to_h do |tab|
+      [tab, performance_source_project_ids(projects, tab).sort]
+    end
+    @award_scope_differences = @developer_award_source_ids.each_with_object({}) do |(tab, ids), differences|
+      next if ids == @award_project_ids
+      differences[tab] = { source_only: ids - @award_project_ids, award_only: @award_project_ids - ids }
+    end
+  end
+
+  def performance_source_project_ids(scope, tab)
+    return scope.map(&:id) if User.current.admin?
+    level = performance_level(tab)
+    scope.select { |project| TicketJourney::PerformanceAccess.granted_level(User.current, project, tab) >= level }.map(&:id)
   end
 
   def performance_project_ids
@@ -1496,9 +1523,7 @@ class PerformanceDashboardController < ApplicationController
 
     # Use the same project population for summaries and drill-downs. A report
     # opened at the parent must not increase access to a child's data.
-    ids = @performance_project_access_ids ||= scope.select do |project|
-      TicketJourney::PerformanceAccess.granted_level(User.current, project, @performance_tab) >= @performance_access_level
-    end.map(&:id)
+    ids = @performance_project_access_ids ||= performance_source_project_ids(scope, @performance_tab)
     scope.where(id: ids).select(:id)
   end
 

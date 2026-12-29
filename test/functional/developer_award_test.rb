@@ -69,5 +69,10 @@ class DeveloperAwardTest < ActionController::TestCase
     projects = @controller.instance_variable_get(:@developer_award_project_access_ids)
     assert_includes projects, @project.id
     assert_not_includes projects, child.id
+    differences = @controller.instance_variable_get(:@award_scope_differences)
+    %w[tickets returns time].each do |tab|
+      assert_includes differences.fetch(tab).fetch(:source_only), child.id
+    end
+    assert_select '.developer-award-scope-warning', text: /Project scope mismatch/
   end
 end

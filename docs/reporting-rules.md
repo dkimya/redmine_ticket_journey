@@ -79,7 +79,12 @@ permission automatically. Descendants must be visible, outside closed branches,
 and have the award permission and at least the corresponding root source levels.
 Native issue, custom-field and time visibility still apply. Direct HTML and CSV
 requests share the same checks; source links appear only for authorized matching
-project scope. Normal Redmine administrator behavior remains intact.
+project scope. Compare the award's authorized project IDs with each standard
+Periodic source tab before scoring. When scopes differ, show the permitted raw
+inputs as partial, hold the affected criterion's points and the leader, and
+expose the scope difference in HTML and CSV. Do not widen award permissions or
+change source calculations automatically. Normal Redmine administrator behavior
+remains intact.
 
 ## Ad-Hoc Report
 

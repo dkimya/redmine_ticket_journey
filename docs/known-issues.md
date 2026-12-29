@@ -6,9 +6,14 @@
   and skips ticket-based Time loading for audit-only tickets. The independent
   logged-user trend is unchanged. User logs before the change show unlabeled
   non-Periodic requests of approximately 9–12s; exact Live tab attribution
-  requires the new labeled log lines. Added parity tests; Ruby/test Redmine,
-  deployed timings, contributor-level reconciliation and restricted-user
-  verification remain pending.
+  was not captured. User-confirmed deployment on 26 December: Tickets 2.281s
+  (154 queries), Returns 2.723s and 1.718s (170 and 150 queries), Time 3.203s
+  (207 queries). All three scanned 426 candidates; owner discovery scanned
+  zero issues in 65-71ms. Before/after screenshots agree on visible key values
+  (26 open, 153 open CW, 3 return incidents, 1.5 return metric, 73 tickets
+  with owner changes, 188h active PM estimate and 65.7h visible active time).
+  Added parity tests; Ruby/test Redmine, exact contributor-level reconciliation
+  and restricted-user verification remain pending.
 
 - Periodic candidate filtering: user diagnostics on 26 December 2026 reported
   8,618 scoped tickets, 450 selected-owner candidates, 551 Time candidates,
@@ -39,6 +44,12 @@
   and regression coverage for fifteen selected owners. All 20 JavaScript tests
   pass locally. The exact original browser/host handler and deployed fix remain
   unverified; confirm the new asset loads and a real request reaches Redmine.
+  Hadi's Dec 29 feedback for October 2026 (owner 1914) shows 227/293 CW
+  in the award versus 337/403 CW in Periodic Tickets. Both use the same
+  calculation; unequal project scope is a plausible cause, not yet confirmed
+  on the host. Added scope comparison, pending affected scores, ticket counts
+  and CSV scope evidence locally; verify matching authorized scopes and exact
+  contributor IDs before closing the feedback. No permissions were changed.
 
 The supplied screenshot confirms Live QA renders with report results on the
 host. The follow-up layout places date filters inside the header and caps the

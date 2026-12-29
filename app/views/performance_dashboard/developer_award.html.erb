@@ -23,6 +23,19 @@
     </div>
   </header>
   <p class="periodic-provisional"><strong>Provisional report.</strong> Delivery uses the current reconstructed Periodic expected workload; Quality uses raw First Time Pass on Completed Expected Tickets. Neither an approved historical baseline nor approved award QA dispositions are stored by this report. No official winner is declared. Report only on the agreed developer roster.</p>
+  <% if @award_scope_differences.any? %>
+    <div class="periodic-provisional developer-award-scope-warning" role="alert">
+      <strong>Project scope mismatch.</strong> Some Periodic source reports use a different project population. Affected criteria show partial inputs only and remain pending; no leader is selected. Ask an administrator to review the project permissions and enabled modules. No access has been granted by this report.
+      <details><summary>Compare project scopes (award: <%= @award_project_ids.size %> projects)</summary>
+        <ul><% @award_scope_differences.each do |tab, difference| %>
+          <li>Periodic <%= tab.titleize %>: <%= @developer_award_source_ids.fetch(tab).size %> projects.
+            <% if difference[:source_only].any? %>Source-only project IDs: <%= difference[:source_only].join(', ') %>.<% end %>
+            <% if difference[:award_only].any? %>Award-only project IDs: <%= difference[:award_only].join(', ') %>.<% end %>
+          </li>
+        <% end %></ul>
+      </details>
+    </div>
+  <% end %>
   <% unless @award_entries %>
     <p class="nodata">Choose a completed month and the developer roster, then Apply. Initial navigation does not scan tickets or time entries.</p>
   <% else %>
@@ -51,7 +64,7 @@
           <thead><tr><th>Criterion</th><th>Source input</th><th>Actual</th><th>Target</th><th>Eligibility limit</th><th>Normalized score</th><th>Weighted points</th><th>Check</th></tr></thead>
           <tbody><% entry[:criteria].each do |key, item| %>
             <% tab, metric, input = case key
-              when 'delivery' then ['tickets', 'expected', "#{entry[:completed][:weight]} / #{entry[:expected][:weight]} CW; #{entry[:expected][:missing_weight]} missing weights"]
+              when 'delivery' then ['tickets', 'expected', "#{entry[:completed][:weight]} / #{entry[:expected][:weight]} CW; #{entry[:completed][:count]} / #{entry[:expected][:count]} tickets; #{entry[:expected][:missing_weight]} missing weights"]
               when 'quality' then ['returns', 'returns_open', "#{entry[:returns][:sets]['returns_0'].size} / #{entry[:returns][:population]} first-pass tickets"]
               when 'efficiency' then ['time', 'efficiency', "#{entry[:efficiency][:delivered_weight]} CW / #{entry[:efficiency][:actual_effort] || 'N/A'} owner hours; #{entry[:efficiency][:rows].size} paired tickets"]
               when 'age' then ['time', 'owner_dtc', "#{entry[:age][:rows].size} measured total-done tickets"]

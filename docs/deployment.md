@@ -102,6 +102,13 @@ four metrics with matching Periodic tabs on the test host. Check score/pending/
 tie boundaries, QA escalation, exports and desktop/mobile presentation. Do not
 use production data for tests or treat a provisional export as official approval.
 
+If a project-scope mismatch is reported, expand the scope comparison and review
+the source-only project IDs with the administrator. Verify enabled modules and
+the intended reviewer's award and source permissions in those projects; grant
+access only if authorized. Compare the same owner/month and login, including
+ExpectedIDs and CompletedIDs in the award CSV against Periodic Tickets. A
+partial award scope must not earn points for the affected criteria.
+
 After Apply, verify the refresh indicator and a GET with `month` and repeated
 `owner_ids[]` parameters. For slow responses, match `Developer of the Month:
 calculating ...`, `Developer of the Month scan: ...` and `Completed ...` log lines
