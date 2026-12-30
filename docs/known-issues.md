@@ -82,6 +82,14 @@ score reconciliation remain unverified. Returns without their own recorded
 reason and escape Bugs without a confirmed source actor remain pending for
 individual scoring.
 
+Hadi's follow-up mandatory Return Reason workflow and conditional Corrections
+column are implemented locally. Existing CF 66 values, historical journals and
+Return Count rules are preserved. Native workflow field permissions still need
+verification/configuration by an administrator on the test host. HTML/API/bulk
+requests, identical-reason journal persistence, installed-plugin interactions
+and deployed visuals are not yet verified; historic missing reasons remain
+pending rather than being backfilled.
+
 The deployed tester filter initially found no members because Redmine has no
 Tester role. The supplied membership output confirmed in-scope QA and QA-L2
 roles. Both roles now feed the filter locally. Verify the updated roster,

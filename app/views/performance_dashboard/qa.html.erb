@@ -124,9 +124,16 @@
       <% if @qa_tester_ids.empty? %>
         <p>All return incidents by recorded reason: <%= report.return_reasons.sort.map { |label, count| "#{label}: #{count}" }.join(' · ').presence || 'None' %></p>
       <% end %>
+      <% correction_history_visible = performance_section_visible?(:corrections_history)
+         correction_cells = report.returns.map do |row|
+           visible = row[:reason_visible] && @qa_review_journal_ids.include?(row[:event][:journal_id])
+           [visible && correction_history_visible && row[:audit].any?,
+            visible && row[:event][:reason] == TicketJourneyQaReport::FALSE_PASS_REASON && @qa_correctable_projects.include?(row[:issue].project_id)]
+         end
+         show_corrections = correction_cells.any? { |history, action| history || action } %>
       <div class="autoscroll"><table class="list">
-      <thead><tr><th>Ticket</th><th>Feedback pass</th><th>Return</th><th>Reason</th><th>QA points</th><th>Review action</th><th>Corrections</th></tr></thead><tbody>
-      <% report.returns.each do |row| %>
+      <thead><tr><th>Ticket</th><th>Feedback pass</th><th>Return</th><th>Reason</th><th>QA points</th><th>Review action</th><% if show_corrections %><th>Corrections</th><% end %></tr></thead><tbody>
+      <% report.returns.each_with_index do |row, index| %>
         <% issue, event, audit = row.values_at(:issue, :event, :audit)
            prior_reason = event[:prior_reason]
            prior_visible = prior_reason && @qa_review_journal_ids.include?(prior_reason[:journal_id])
@@ -166,13 +173,14 @@
               Check the ticket’s Complexity Weight.
             <% end %>
           </td>
+          <% if show_corrections %>
           <td>
-            <% if audit.any? && performance_section_visible?(:corrections_history) %>
+            <% if correction_cells[index][0] %>
               <details><summary>Correction history (<%= audit.size %>)</summary>
                 <ul><% audit.reverse_each do |record| %><li><%= record.excluded? ? 'Excluded' : 'Reinstated' %> · <%= @qa_actors[record.user_id]&.name || 'Actor unavailable' %> · <%= format_time(record.created_at) %> · <%= record.reason %></li><% end %></ul>
               </details>
             <% end %>
-            <% if event[:reason] == TicketJourneyQaReport::FALSE_PASS_REASON && @qa_correctable_projects.include?(issue.project_id) %>
+            <% if correction_cells[index][1] %>
               <% decision = audit.last&.excluded? ? 'reinstate' : 'exclude' %>
               <details><summary><%= decision == 'exclude' ? 'Exclude from QA scoring' : 'Reinstate in QA scoring' %></summary>
                 <%= form_tag performance_qa_correction_path(@project, **@qa_params), method: :post do %>
@@ -186,7 +194,9 @@
                 <% end %>
               </details>
             <% end %>
+            <% unless correction_cells[index].any? %>—<% end %>
           </td>
+          <% end %>
         </tr>
       <% end %>
       </tbody></table></div>

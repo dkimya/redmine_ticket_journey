@@ -1,5 +1,6 @@
 require_relative 'lib/ticket_journey/return_count'
 require_relative 'lib/ticket_journey/issue_patch'
+require_relative 'lib/ticket_journey/return_reason_workflow'
 require_relative 'lib/ticket_journey/issue_query_patch'
 require_relative 'lib/ticket_journey/hooks'
 require_relative 'lib/ticket_journey/performance_settings'
@@ -14,6 +15,11 @@ Setting.include TicketJourney::PerformanceSettings unless Setting < TicketJourne
 # Redmine's plugin loader already runs init.rb inside its to_prepare callback.
 # Apply patches here so they are available on the first boot and after reloads.
 Issue.prepend TicketJourney::IssuePatch unless Issue < TicketJourney::IssuePatch
+unless Issue < TicketJourney::ReturnReasonWorkflow
+  Issue.prepend TicketJourney::ReturnReasonWorkflow
+  Issue.validate :tj_validate_return_reason
+end
+Journal.prepend TicketJourney::ReturnReasonJournalPatch unless Journal < TicketJourney::ReturnReasonJournalPatch
 IssueQuery.prepend TicketJourney::IssueQueryPatch unless IssueQuery < TicketJourney::IssueQueryPatch
 
 # Use Redmine's column registry rather than wrapping available_columns. Legacy

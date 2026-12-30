@@ -178,9 +178,27 @@ A visible current Bug Source of Test Escape separately deducts twice the Bug CW
 from the Final Check actor who closed the uniquely related visible source before
 the Bug was created. Missing weights and unclear escape sources stay in review.
 
+Hadi confirmed that every new transition into Returned on a tracker/project
+where the existing Return Reason (CF 66) is enabled requires an explicitly
+selected reason, irrespective of source status or Dashboard module access.
+The issue edit form clears its selection on entry to Returned, not the stored
+value, and requires fresh confirmation. Native API and bulk updates must
+explicitly submit the editable field with the status change. The same reason
+may be selected again: if Redmine would omit an unchanged field detail, the
+plugin records the same old and new value in the new status journal. Existing
+field visibility and workflow permissions still apply. Normal edits while
+Returned, leaving Returned, and pre-existing history are unchanged. No new
+custom field, counter, migration or adjustments to historical reasons are
+introduced; legacy current-value reporting and the standard Return Count
+continue using their existing rules. Previously missing QA reasons remain
+pending. Implementation and host verification are described in deployment.
+
 Corrections exclude or reinstate individual return events and retain every
 decision, actor, timestamp and reason. The latest decision applies to historical
 reruns too. The original issue journal and other reports remain intact.
+The False Test Pass review shows its Corrections column only if a visible row
+has a correction action or visible correction history; missing/hidden reasons
+do not enable a correction action.
 Visible direct Test / QA / Feedback entries count as Work through the first
 recorded return date, inclusive. Later work dates count as Rework.
 

@@ -211,7 +211,44 @@ Verify the Bug field Detected By has QA, Customer and Other choices. Confirm
 Bug Source, Return Reason, Complexity Weight, workflows and the Test / QA /
 Feedback activity on the demo project. Check whether consecutive returns with
 the same reason each record it in their own journal. Missing event reasons show
-as pending. This pilot adds no reason reset or reopening restriction.
+as pending. The new Return Reason workflow below replaces the initial pilot's
+absence of fresh-reason enforcement.
+
+### Mandatory Return Reason on new returns
+
+Before rollout, verify that CF 66 is the existing single-value Return Reason
+field with valid choices, available to every applicable project/tracker. In
+Administration → Workflow → Field permissions, select each applicable tracker
+and role, and set Return Reason to Required for Returned. Ensure users who can
+transition to Returned can see and edit the field; verify multi-role accounts.
+Do not make other statuses require a reason or clear saved values. The plugin
+does not change administrator workflow settings or role grants automatically.
+
+The implementation is global for persisted tickets with this field enabled; it
+does not depend on Dashboard access. It validates the native safe attributes
+and requires a new journal for the return. The ordinary HTML issue form uses
+`return_reason_workflow.js` and a fresh selection confirmation; JavaScript must
+be available for that form's return transitions. API JSON/XML and bulk edit
+requests must explicitly submit CF 66 (a valid single reason) together with
+the new status; a bulk status-only context menu or integration is rejected.
+Existing integrations that use direct model updates must use native issue
+safe attributes and a new journal. Direct database writes and deliberate
+validation bypasses are not supported update paths. Publish the plugin assets
+and restart Redmine before testing; no new migration is needed for this change.
+
+On a configured test installation, check each applicable tracker and role:
+no reason, existing old value, changed reason, the same reason twice, invalid
+or hidden/read-only field, ordinary updates while Returned, leaving Returned,
+cancelled transitions and native AJAX refresh after status changes. Check both
+single issue HTML and API JSON/XML, bulk edits including mixed permissions,
+and context menu returns. Verify failures do not save the status or journal,
+successful returns record exactly one status detail and one CF 66 reason detail
+in the same visible journal (also with private notes), and the Return Count
+increases only for its existing qualifying transitions. Compare legacy PMO,
+Performance Live/Periodic Returns, QA scoring, and Developer of the Month with
+the same inputs. Check the Corrections column with missing-only rows, authorized
+actions, read-only accessible history and hidden reasons. Do not roll out
+without passing the host regression suite and these installed-plugin checks.
 
 Run the plugin test suite on this test host. Check both QA views as Project
 Manager and as a read-only viewer, including child project access. Exclude and

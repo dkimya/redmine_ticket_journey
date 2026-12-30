@@ -91,4 +91,52 @@ class PerformanceQaTest < ActionController::TestCase
     end
     assert_response :forbidden
   end
+
+  test 'missing reasons alone do not render an empty Corrections column' do
+    stub_return_review(reason: nil)
+    get :index, params: { project_id: @project.identifier, tab: 'qa', calculate: '1' }
+    assert_response :success
+    assert_select '#qa-returns th', text: 'Corrections', count: 0
+    assert_select '#qa-returns td', text: /No reason recorded on this return/
+    assert_select '#qa-returns tbody tr td', count: 6
+  end
+
+  test 'correctable False QA Pass keeps the Corrections column and action' do
+    stub_return_review(reason: 'False QA Pass')
+    get :index, params: { project_id: @project.identifier, tab: 'qa', calculate: '1' }
+    assert_response :success
+    assert_select '#qa-returns th', text: 'Corrections', count: 1
+    assert_select '#qa-returns summary', text: 'Exclude from QA scoring', count: 1
+  end
+
+  test 'a read-only viewer with no correction history sees no Corrections column' do
+    stub_return_review(reason: 'False QA Pass')
+    @controller.stubs(:qa_correction_allowed?).returns(false)
+    get :index, params: { project_id: @project.identifier, tab: 'qa', calculate: '1' }
+    assert_response :success
+    assert_select '#qa-returns th', text: 'Corrections', count: 0
+  end
+
+  test 'visible correction history keeps the column even without write access' do
+    record = TicketJourneyQaCorrection.create!(issue_id: @issue.id, journal_detail_id: 101,
+      user_id: 1, reason: 'Reviewed', excluded: true)
+    stub_return_review(reason: 'False QA Pass', audit: [record])
+    @controller.stubs(:qa_correction_allowed?).returns(false)
+    get :index, params: { project_id: @project.identifier, tab: 'qa', calculate: '1' }
+    assert_response :success
+    assert_select '#qa-returns th', text: 'Corrections', count: 1
+    assert_select '#qa-returns summary', text: 'Correction history (1)', count: 1
+    assert_select '#qa-returns form', count: 0
+  end
+
+  private
+
+  def stub_return_review(reason:, audit: [])
+    journal = Journal.create!(journalized: @issue, user: User.find(1), notes: 'QA review fixture')
+    row = { issue: @issue, reason_visible: true, points: nil, audit: audit,
+      event: { id: 101, journal_id: journal.id, at: journal.created_on, user_id: 1,
+        from: 'Final Check', reason: reason,
+        pass: { journal_id: journal.id, at: journal.created_on, user_id: 1 } } }
+    TicketJourneyQaReport.any_instance.stubs(:returns).returns([row])
+  end
 end
