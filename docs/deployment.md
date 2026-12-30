@@ -85,7 +85,8 @@ The audit logs hashes and counts only, not report data.
 
 Deploy the plugin and restart Redmine using the standard procedure below. This
 feature requires the award decision migration (003) and assigns no role permissions. The report is linked
-from Performance and has its own project-menu entry. Hadi/administrators can
+only from the permission-controlled Performance dashboard navigation, not from a
+separate project-menu entry. Hadi/administrators can
 grant **View Developer of the Month (confidential)** in Administration → Roles
 and permissions, only to intended reviewers. The role also needs the configured
 Tickets, Returns and Time comparison/headline and relevant drill-down levels

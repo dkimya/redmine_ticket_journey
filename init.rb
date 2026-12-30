@@ -61,9 +61,6 @@ Redmine::Plugin.register :redmine_ticket_journey do
   menu :project_menu, :performance_dashboard,
        { controller: 'performance_dashboard', action: 'index' },
        caption: 'Performance', after: :ticket_journey, param: :project_id
-  menu :project_menu, :developer_of_the_month,
-       { controller: 'performance_dashboard', action: 'developer_award' },
-       caption: 'Developer of the Month', after: :performance_dashboard, param: :project_id
   menu :project_menu,
        :ticket_journey,
        { controller: 'ticket_journey', action: 'pmo_control' },

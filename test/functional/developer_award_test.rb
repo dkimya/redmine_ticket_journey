@@ -41,6 +41,18 @@ class DeveloperAwardTest < ActionController::TestCase
     assert_response :forbidden
   end
 
+  test 'authorized reviewer sees one award link within Performance dashboard navigation' do
+    @role.update!(permissions: @role.permissions | [:view_developer_of_the_month])
+    Issue.expects(:visible).never
+    get :index, params: { project_id: @project.identifier }
+    assert_response :success
+    assert_select '.performance-type-tabs a', text: 'Developer of the Month', count: 1
+    assert_select 'a', text: 'Developer of the Month', count: 1
+    menu_names = Redmine::MenuManager.items(:project_menu).children.map(&:name)
+    assert_includes menu_names, :performance_dashboard
+    assert_not_includes menu_names, :developer_of_the_month
+  end
+
   test 'opt-in permission allows initial page but rejects current month and does not scan' do
     @role.update!(permissions: @role.permissions | [:view_developer_of_the_month])
     Issue.expects(:visible).never
@@ -64,6 +76,9 @@ class DeveloperAwardTest < ActionController::TestCase
     @role.permissions = [:view_issues, :view_developer_of_the_month, :view_performance_tickets_level_1]
     @role.save!
     Issue.expects(:visible).never
+    get :index, params: { project_id: @project.identifier }
+    assert_response :success
+    assert_select 'a', text: 'Developer of the Month', count: 0
     get :developer_award, params: { project_id: @project.identifier }
     assert_response :forbidden
   end
