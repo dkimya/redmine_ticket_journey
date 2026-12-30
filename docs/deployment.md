@@ -84,7 +84,7 @@ The audit logs hashes and counts only, not report data.
 ## Developer of the Month report
 
 Deploy the plugin and restart Redmine using the standard procedure below. This
-feature adds no migration and assigns no role permissions. The report is linked
+feature requires the award decision migration (003) and assigns no role permissions. The report is linked
 from Performance and has its own project-menu entry. Hadi/administrators can
 grant **View Developer of the Month (confidential)** in Administration → Roles
 and permissions, only to intended reviewers. The role also needs the configured
@@ -92,6 +92,22 @@ Tickets, Returns and Time comparison/headline and relevant drill-down levels
 (default return-incident evidence requires Level 3), and normal issue/time
 permissions. Configure optional award weights, targets and eligibility thresholds
 in the plugin settings; this is not a grant mechanism.
+
+After updating the plugin, run the standard plugin migration from the Redmine
+root before serving the new report:
+
+```bash
+RAILS_ENV=production bundle exec rake redmine:plugins:migrate NAME=redmine_ticket_journey
+```
+
+Grant **Manage Developer of the Month review decisions (confidential)** only
+to authorized managers, in addition to their existing award view and source
+permissions. A view-only reviewer can inspect ticket problems and decision
+history but cannot submit decisions. Verify POST authorization, issue/month/
+criterion validation, stale-form rejection, mandatory reasons, exclusion,
+acceptance and reopening. Check original versus adjusted totals, unchanged
+Periodic sources, empty-denominator and access-gap guards, and CSV audit history.
+Use a configured test Redmine installation for write-path regression testing.
 
 The confidential permission is required on the selected report project, not
 separately on every descendant contributing to that report. PMO, Performance

@@ -63,9 +63,28 @@ QA flags use the selected completed-expected cohort and existing full return
 history through RED: >=3 incidents or >=2 accumulated consecutive repeats are
 flagged; >=4 incidents or >=3 repeats escalate. The existing repeat definition
 is not a resettable streak. Raw Quality includes all qualifying returns including
-merge conflicts. Award-specific QA dispositions, alternative cohort choice,
-approved period baseline and authorized official decision remain business-review
-items. No existing QA correction or Return Count is altered. Because current
+merge conflicts. Review & Resolve lists missing expected CW, excluded efficiency
+pairs, missing Last Owner DTC and threshold QA flags, with visible ticket links
+and reasons. Management decisions require the separate opt-in
+`manage_developer_award_decisions` permission in addition to award viewing and
+source access. Decisions are append-only per report project, completed month,
+current owner, criterion and ticket, with reviewer, timestamp and mandatory
+reason; the latest decision is used only while the ticket remains a current
+problem in that cohort. Reopen reinstates the original treatment. Accepting a
+Quality flag retains the original ticket in Quality and resolves the review;
+excluding it removes both numerator and denominator contribution from Quality
+only. Delivery excludes a missing-CW ticket from both expected and completed
+populations for the award only; the optional minimum completed volume uses the
+adjusted Delivery completed count. Efficiency/DTC missing rows already lack a
+numeric contribution; explicit exclusion resolves only their coverage check.
+An empty/zero denominator or no measured DTC stays pending. Project-scope gaps
+cannot be waived, and time permission gaps block Efficiency/Ticket Age decisions.
+Outstanding QA escalations hold the provisional leader until resolved. Ordinary
+reviews are displayed without blocking calculation. Original and adjusted
+criteria/totals, exclusion IDs, and visible decision history are retained in the
+report and CSV. No existing QA correction, ticket journal or Return Count is
+altered. The approved period baseline and official decision remain future work.
+Because current
 due/owner/weight/status and settings govern historical reruns, every award result
 is explicitly provisional; the CSV export is a fresh read-only calculation with
 inputs, settings, date and contributor IDs, not a locked or approved snapshot.

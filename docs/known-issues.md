@@ -63,6 +63,17 @@
   remain to be verified; different source permissions can still cause partial
   coverage, which must remain pending.
 
+  User's subsequent screenshot shows a populated award with passing Delivery and
+  Efficiency, failing Quality and pending Ticket Age (23 measured total-done
+  tickets); the remaining coverage issue is not the previous scope warning.
+  Hadi's feedback No 2 Review & Resolve is implemented locally with current
+  ticket-level problem links/reasons, a separate management permission, append-only
+  award decisions with mandatory reasons, criterion-specific exclusions and QA
+  acceptance/reopening, original/adjusted scoring and CSV history. Migration 003
+  is required. No normal-user grants or edits to issue history/source reports.
+  Ruby request/calculation tests, actual migration, deployed forms and source
+  reconciliation remain unverified until exercised on a test Redmine host.
+
 The supplied screenshot confirms Live QA renders with report results on the
 host. The follow-up layout places date filters inside the header and caps the
 queue's height, with the oldest tickets first. That layout still needs a host

@@ -695,6 +695,12 @@
   text-align: left;
 }
 
+.developer-award-review { margin-top: 18px; }
+.developer-award-review-table td { vertical-align: top; text-align: left; white-space: normal; }
+.developer-award-review-form { display: grid; gap: 5px; min-width: 210px; }
+.developer-award-review-form textarea, .developer-award-review-form select { width: 100%; box-sizing: border-box; }
+.developer-award-review-form input[type="submit"] { justify-self: start; }
+
 @media (max-width: 480px) {
   .performance-page .performance-qa-filters {
     flex-direction: column;

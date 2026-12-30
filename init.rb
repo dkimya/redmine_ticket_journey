@@ -5,6 +5,7 @@ require_relative 'lib/ticket_journey/hooks'
 require_relative 'lib/ticket_journey/performance_settings'
 require_relative 'lib/ticket_journey/performance_access'
 require_relative 'lib/ticket_journey/developer_award'
+require_relative 'lib/ticket_journey/developer_award_review'
 require_relative 'lib/ticket_journey/dashboard_scope'
 require_relative 'lib/ticket_journey/working_calendar'
 
@@ -52,6 +53,7 @@ Redmine::Plugin.register :redmine_ticket_journey do
     permission :manage_qa_scoring_corrections, { performance_dashboard: [:qa_correction] }, require: :member
     # Deliberately not granted by any migration or existing Performance role.
     permission :view_developer_of_the_month, { performance_dashboard: [:developer_award] }, read: true, require: :member
+    permission :manage_developer_award_decisions, { performance_dashboard: [:developer_award_resolution] }, require: :member
     permission :view_ticket_journey, { ticket_journey: [:index, :show, :export, :pmo_control, :executive_overview, :executive_team_performance, :executive_bug_quality_risk, :executive_technical_debt, :sprint_delivery, :planning_estimation, :owner_returns, :qa_returns, :consecutive_returns, :owner_workload, :status_snapshot, :time_utilization, :aging_risk, :priority_risk, :cycle_distribution, :flow_report, :project_health, :release_readiness, :bug_analysis, :data_quality, :original_sprint] }, read: true
   end
 

@@ -22,7 +22,7 @@
       <% end %>
     </div>
   </header>
-  <p class="periodic-provisional"><strong>Provisional report.</strong> Delivery uses the current reconstructed Periodic expected workload; Quality uses raw First Time Pass on Completed Expected Tickets. Neither an approved historical baseline nor approved award QA dispositions are stored by this report. No official winner is declared. Report only on the agreed developer roster.</p>
+  <p class="periodic-provisional"><strong>Provisional report.</strong> Original scores use the reconstructed Periodic workload and raw First Time Pass. Adjusted scores reflect recorded award-only decisions. The source reports and tickets are unchanged. No approved historical baseline or official winner is declared. Report only on the agreed developer roster.</p>
   <% if @award_scope_differences.any? %>
     <div class="periodic-provisional developer-award-scope-warning" role="alert">
       <strong>Project scope mismatch.</strong> Some Periodic source reports use a different project population. Affected criteria show partial inputs only and remain pending; no leader is selected. Ask an administrator to review the project permissions and enabled modules. No access has been granted by this report.
@@ -43,13 +43,13 @@
     <section class="performance-section periodic-summary">
       <h3>Executive comparison – <%= @period_start.strftime('%B %Y') %></h3>
       <p><strong><%= @award_leader[:owner] ? "Provisional leader: #{@award_leader[:owner].name}" : 'No provisional leader' %></strong> — <%= @award_leader[:message] %></p>
-      <% if @award_entries.any? { |entry| entry[:escalated].any? } %><p class="periodic-provisional">QA escalation required. An official decision must be held until potentially outcome-changing reviews are resolved.</p><% end %>
+      <% if @award_entries.any? { |entry| entry[:pending_escalation] } %><p class="periodic-provisional">QA escalation required. Selection is held until outstanding escalations are resolved in Review &amp; Resolve.</p><% end %>
       <div class="autoscroll"><table class="list developer-award-comparison">
-        <thead><tr><th>Rank</th><th>Developer</th><% TicketJourney::DeveloperAward::CRITERIA.each do |key, definition| %><th><%= definition[:label] %> (<%= definition[:unit] %>)<br><small><%= fmt.call(@award_config["award_#{key}_weight"], 1) %>% weight</small></th><% end %><th>Weighted points / 100</th><th>Eligibility</th><th>QA review</th></tr></thead>
+        <thead><tr><th>Rank</th><th>Developer</th><% TicketJourney::DeveloperAward::CRITERIA.each do |key, definition| %><th><%= definition[:label] %> (<%= definition[:unit] %>)<br><small><%= fmt.call(@award_config["award_#{key}_weight"], 1) %>% weight</small></th><% end %><th>Adjusted points / 100</th><th>Eligibility</th><th>Review &amp; Resolve</th></tr></thead>
         <tbody><% @award_entries.each do |entry| %>
           <tr><td><%= entry[:rank] || '—' %></td><th scope="row"><a href="#award-owner-<%= entry[:owner].id %>"><%= entry[:owner].name %></a></th>
           <% entry[:criteria].each_value do |item| %><td title="<%= item[:actual]&.to_f %>"><%= fmt.call(item[:actual]) %><% if item[:check] == 'Pending' && item[:actual] %><br><small>Coverage pending</small><% end %></td><% end %>
-          <td><strong><%= fmt.call(entry[:total]) %></strong></td><td><%= entry[:eligibility] %></td><td><%= entry[:escalated].any? ? "Escalate (#{entry[:escalated].size})" : (entry[:flags].any? ? "Review (#{entry[:flags].size})" : 'No threshold flag') %></td></tr>
+          <td><strong><%= fmt.call(entry[:total]) %></strong><br><small>Original: <%= fmt.call(entry[:raw][:total]) %></small></td><td><%= entry[:eligibility] %></td><td><% if entry[:review_items].any? %><%= link_to(entry[:pending_escalation] ? 'Escalate' : (entry[:pending_qa].any? ? 'Review' : 'Review & Resolve'), "#award-review-#{entry[:owner].id}") %><br><small><%= entry[:review_items].count { |item| !item[:applied] } %> open items</small><% else %>No ticket-level items<% end %></td></tr>
         <% end %></tbody>
       </table></div>
       <p>Rank compares all complete scores before eligibility, using unrounded totals and then higher Quality. Only an eligible, untied candidate can lead. Values shown are rounded; eligibility is checked before rounding.</p>
@@ -61,7 +61,7 @@
       <section class="performance-section" id="award-owner-<%= owner.id %>">
         <h3><%= owner.name %> — Scorecard</h3>
         <div class="autoscroll"><table class="list">
-          <thead><tr><th>Criterion</th><th>Source input</th><th>Actual</th><th>Target</th><th>Eligibility limit</th><th>Normalized score</th><th>Weighted points</th><th>Check</th></tr></thead>
+          <thead><tr><th>Criterion</th><th>Source input</th><th>Adjusted actual</th><th>Target</th><th>Eligibility limit</th><th>Normalized score</th><th>Weighted points</th><th>Check</th></tr></thead>
           <tbody><% entry[:criteria].each do |key, item| %>
             <% tab, metric, input = case key
               when 'delivery' then ['tickets', 'expected', "#{entry[:completed][:weight]} / #{entry[:expected][:weight]} CW; #{entry[:completed][:count]} / #{entry[:expected][:count]} tickets; #{entry[:expected][:missing_weight]} missing weights"]
@@ -69,22 +69,20 @@
               when 'efficiency' then ['time', 'efficiency', "#{entry[:efficiency][:delivered_weight]} CW / #{entry[:efficiency][:actual_effort] || 'N/A'} owner hours; #{entry[:efficiency][:rows].size} paired tickets"]
               when 'age' then ['time', 'owner_dtc', "#{entry[:age][:rows].size} measured total-done tickets"]
               end %>
+            <% raw_item = entry[:raw][:criteria].fetch(key) %>
+            <% excluded_count = Array(entry[:exclusions][key]).size %>
             <tr><th scope="row"><%= item[:label] %></th><td>
-              <% if developer_award_source_link?(tab, metric) %><%= performance_drilldown_link input, performance_dashboard_path(@project, **context, tab: tab, metric: metric) %><% else %><%= input %><% end %>
+              <% if developer_award_source_link?(tab, metric) && excluded_count.zero? %><%= performance_drilldown_link input, performance_dashboard_path(@project, **context, tab: tab, metric: metric) %><% else %><%= input %><% if developer_award_source_link?(tab, metric) %> · <%= performance_drilldown_link 'Original source', performance_dashboard_path(@project, **context, tab: tab, metric: metric) %><% end %><% end %>
+              <% if excluded_count.positive? %><br><small><%= excluded_count %> award-only exclusions; original sources retain these tickets.</small><% end %>
               <% if item[:reason] %><br><small><%= item[:reason] %></small><% end %>
-            </td><td title="<%= item[:actual]&.to_f %>"><%= fmt.call(item[:actual]) %></td><td><%= fmt.call(item[:target]) %></td><td><%= key == 'age' ? '≤' : '≥' %> <%= fmt.call(item[:limit]) %></td><td><%= fmt.call(item[:normalized]) %></td><td><%= fmt.call(item[:points]) %></td><td><%= item[:check] %></td></tr>
+            </td><td title="<%= item[:actual]&.to_f %>"><%= fmt.call(item[:actual]) %><% if excluded_count.positive? %><br><small>Original: <%= fmt.call(raw_item[:actual]) %></small><% end %></td><td><%= fmt.call(item[:target]) %></td><td><%= key == 'age' ? '≤' : '≥' %> <%= fmt.call(item[:limit]) %></td><td><%= fmt.call(item[:normalized]) %></td><td><%= fmt.call(item[:points]) %><% if excluded_count.positive? %><br><small>Original: <%= fmt.call(raw_item[:points]) %></small><% end %></td><td><%= item[:check] %></td></tr>
           <% end %></tbody>
           <tfoot><tr class="periodic-total-row"><th colspan="6">Total / 100</th><td><%= fmt.call(entry[:total]) %></td><td><%= entry[:eligibility] %></td></tr></tfoot>
         </table></div>
         <% if entry[:low_volume] %><p>Minimum completed expected ticket count not met. Award evidence pending.</p><% end %>
         <% if entry[:below_score] %><p>Below configured overall minimum score.</p><% end %>
-        <% if entry[:flags].any? %>
-          <details><summary>QA review: <%= entry[:flags].size %> flagged tickets (<%= entry[:escalated].size %> escalations)</summary>
-            <table class="list"><thead><tr><th>Ticket</th><th>Returns</th><th>Accumulated consecutive repeats</th><th>Action</th></tr></thead><tbody>
-              <% entry[:flags].each do |row| %><tr><td><%= link_to "##{row[:id]}", issue_path(row[:id]) %></td><td><%= row[:return_count] %></td><td><%= row[:repeat_count] %></td><td><%= entry[:escalated].include?(row) ? 'Escalate' : 'Review' %></td></tr><% end %>
-            </tbody></table>
-          </details>
-        <% end %>
+        <p>Original score: <strong><%= fmt.call(entry[:raw][:total]) %></strong> (<%= entry[:raw][:eligibility] %>) · Adjusted score: <strong><%= fmt.call(entry[:total]) %></strong> (<%= entry[:eligibility] %>)</p>
+        <%= render 'award_review', entry: entry %>
       </section>
     <% end %>
     <section class="performance-section"><h3>Source notes</h3>

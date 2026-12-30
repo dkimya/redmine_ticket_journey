@@ -27,6 +27,18 @@ class DeveloperAwardTest < ActionController::TestCase
     assert_response :forbidden
     get :developer_award, params: { project_id: @project.identifier, owner_ids: [@actor.id], format: 'csv' }
     assert_response :forbidden
+    post :developer_award_resolution, params: { project_id: @project.identifier, owner_ids: [@actor.id] }
+    assert_response :forbidden
+  end
+
+  test 'view-only reviewer cannot write decisions and management alone cannot open award' do
+    Issue.expects(:visible).never
+    @role.update!(permissions: @role.permissions | [:view_developer_of_the_month])
+    post :developer_award_resolution, params: { project_id: @project.identifier, month: '2020-01', owner_ids: [@actor.id] }
+    assert_response :forbidden
+    @role.update!(permissions: (@role.permissions - [:view_developer_of_the_month]) | [:manage_developer_award_decisions])
+    post :developer_award_resolution, params: { project_id: @project.identifier, month: '2020-01', owner_ids: [@actor.id] }
+    assert_response :forbidden
   end
 
   test 'opt-in permission allows initial page but rejects current month and does not scan' do

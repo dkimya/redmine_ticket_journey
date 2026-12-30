@@ -129,6 +129,42 @@ class PeriodicTimeTest < ActionController::TestCase
     assert_equal 'Pending', entry[:eligibility]
     assert_select '.developer-award-comparison tbody tr', count: 1
     assert_select '.periodic-provisional', text: /Provisional report/
+    assert_select '.developer-award-review-table a[href=?]', issue_path(issues.first), text: "##{issues.first.id}"
+    assert_select '.developer-award-review-form', minimum: 1
+  end
+
+  test 'manager can save an award-only exclusion but cannot exclude an unrelated item' do
+    issues = prepare_scan
+    issue = issues.first
+    original = issue.reload.attributes
+    params = { project_id: @project.identifier, month: '2020-01', owner_ids: ['1'], decision_owner_id: '1',
+      issue_id: issue.id.to_s, criterion: 'age', decision: 'exclude', reason: 'Historical owner history unavailable', previous_decision_id: '' }
+    assert_difference 'TicketJourneyAwardDecision.count', 1 do
+      post :developer_award_resolution, params: params
+      assert_response :see_other
+    end
+    record = TicketJourneyAwardDecision.order(:id).last
+    assert_equal [@project.id, @first, 1, issue.id, 1, 'age', 'exclude'],
+      [record.project_id, record.month, record.owner_id, record.issue_id, record.user_id, record.criterion, record.decision]
+    assert_equal original, issue.reload.attributes
+    assert_no_difference 'TicketJourneyAwardDecision.count' do
+      post :developer_award_resolution, params: params
+      assert_response :see_other
+    end
+    assert_match(/changed since/, flash[:error])
+    assert_no_difference 'TicketJourneyAwardDecision.count' do
+      post :developer_award_resolution, params: params.merge(decision: 'reopen', previous_decision_id: record.id.to_s, reason: '  ')
+      assert_response :see_other
+    end
+    assert_difference 'TicketJourneyAwardDecision.count', 1 do
+      post :developer_award_resolution, params: params.merge(decision: 'reopen', previous_decision_id: record.id.to_s, reason: 'Recheck source history')
+      assert_response :see_other
+    end
+    assert_equal 'reopen', TicketJourneyAwardDecision.order(:id).last.decision
+    assert_no_difference 'TicketJourneyAwardDecision.count' do
+      post :developer_award_resolution, params: params.merge(issue_id: issues.last.id.to_s)
+      assert_response :not_found
+    end
   end
 
   test 'award CSV exports the same raw inputs and provisional assessment' do
@@ -144,6 +180,8 @@ class PeriodicTimeTest < ActionController::TestCase
     assert_equal 100.0, row['quality_actual'].to_f
     assert_equal 1.25, row['efficiency_actual'].to_f
     assert_equal 'Pending', row['Eligibility']
+    assert_equal 'Pending', row['raw_age_check']
+    assert_match(/To-Do/, row['ReviewItems'])
     assert_match(/Provisional/, row['Status'])
   end
 

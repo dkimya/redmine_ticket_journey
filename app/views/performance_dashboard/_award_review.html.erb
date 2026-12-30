@@ -1,0 +1,72 @@
+<% items = entry[:review_items] %>
+<% history = entry[:decision_history] %>
+<section id="award-review-<%= entry[:owner].id %>" class="developer-award-review">
+  <h4>Review &amp; Resolve</h4>
+  <p>Correct missing data on the linked ticket and Apply again. An authorized reviewer can instead exclude a problematic item from its affected award criterion only, accept a QA flag without removing it from Quality, or reopen a decision. A reason is required. Existing Performance calculations are never changed.</p>
+  <% unless @award_can_manage %><p class="periodic-provisional">Read-only review: an administrator must grant Manage Developer of the Month review decisions to authorized reviewers.</p><% end %>
+  <% if entry[:criteria].values.any? { |criterion| criterion[:check] == 'Pending' } %>
+    <ul>
+      <% entry[:criteria].each_value do |criterion| %>
+        <% if criterion[:check] == 'Pending' %><li><strong><%= criterion[:label] %>:</strong> <%= criterion[:reason] || 'No usable numeric input.' %></li><% end %>
+      <% end %>
+    </ul>
+    <p>Permission/scope gaps and empty denominators cannot be waived. If no problematic ticket is listed, review the report scope, data availability or minimum eligible workload.</p>
+  <% end %>
+  <% if items.empty? %>
+    <p>No currently identifiable ticket-level review items.</p>
+  <% else %>
+    <div class="autoscroll"><table class="list developer-award-review-table">
+      <thead><tr><th>Ticket</th><th>Criterion</th><th>Problem and next action</th><th>Review status</th><th>Management decision</th></tr></thead>
+      <tbody>
+        <% items.each do |item| %>
+          <% key = "award-#{entry[:owner].id}-#{item[:criterion]}-#{item[:issue_id]}" %>
+          <% latest = item[:decision] %>
+          <tr id="<%= key %>">
+            <td><%= link_to "##{item[:issue_id]}", issue_path(item[:issue_id]), target: '_blank', rel: 'noopener' %><% if item[:subject].present? %> <%= item[:subject] %><% end %></td>
+            <td><%= TicketJourney::DeveloperAward::CRITERIA.fetch(item[:criterion])[:label] %></td>
+            <td><%= item[:reason] %></td>
+            <td>
+              <strong><%= item[:applied] ? (latest.decision == 'exclude' ? 'Excluded' : 'Reviewed — original retained') : item[:severity] %></strong>
+              <% if latest %><br><small>Last decision: <%= latest.decision.titleize %> by user #<%= latest.user_id %>, <%= format_time(latest.created_at) %>: <%= latest.reason %><%= ' (not applied while coverage is restricted)' unless item[:actionable] %></small><% end %>
+            </td>
+            <td>
+              <% if @award_can_manage && item[:actionable] %>
+                <%= form_tag performance_developer_award_resolution_path(@project), method: :post, class: 'developer-award-review-form' do %>
+                  <%= hidden_field_tag :month, @award_month, id: nil %>
+                  <% @selected_owner_ids.each do |id| %><%= hidden_field_tag 'owner_ids[]', id, id: nil %><% end %>
+                  <%= hidden_field_tag :decision_owner_id, entry[:owner].id, id: nil %>
+                  <%= hidden_field_tag :issue_id, item[:issue_id], id: nil %>
+                  <%= hidden_field_tag :criterion, item[:criterion], id: nil %>
+                  <%= hidden_field_tag :previous_decision_id, latest&.id, id: nil %>
+                  <% choices = [] %>
+                  <% choices << ['Exclude from this criterion', 'exclude'] unless latest&.decision == 'exclude' %>
+                  <% choices << ['Accept flag; retain original Quality', 'accept'] if item[:criterion] == 'quality' && latest&.decision != 'accept' %>
+                  <% choices << ['Reopen / reinstate', 'reopen'] if item[:applied] %>
+                  <%= label_tag "#{key}-decision", 'Decision' %>
+                  <%= select_tag :decision, options_for_select(choices), id: "#{key}-decision", prompt: 'Choose decision', required: true %>
+                  <%= label_tag "#{key}-reason", 'Reason' %>
+                  <%= text_area_tag :reason, '', id: "#{key}-reason", rows: 2, maxlength: 1000, required: true %>
+                  <%= submit_tag 'Save decision & recalculate', name: nil %>
+                <% end %>
+              <% elsif !item[:actionable] %>
+                Resolve access/coverage restrictions before recording a decision.
+              <% else %>
+                Authorized reviewer required.
+              <% end %>
+            </td>
+          </tr>
+        <% end %>
+      </tbody>
+    </table></div>
+  <% end %>
+  <% if history.any? %>
+    <details><summary>Decision audit history (<%= history.size %>)</summary>
+      <p>Earlier decisions are retained. Decisions for items that are no longer problematic do not affect the current calculation. History is limited to currently visible scoped tickets.</p>
+      <div class="autoscroll"><table class="list"><thead><tr><th>Time</th><th>Reviewer</th><th>Ticket</th><th>Criterion</th><th>Decision</th><th>Reason</th></tr></thead><tbody>
+        <% history.reverse_each do |record| %>
+          <tr><td><%= format_time(record.created_at) %></td><td>User #<%= record.user_id %></td><td><%= link_to "##{record.issue_id}", issue_path(record.issue_id) %></td><td><%= TicketJourney::DeveloperAward::CRITERIA.fetch(record.criterion)[:label] %></td><td><%= record.decision.titleize %></td><td><%= record.reason %></td></tr>
+        <% end %>
+      </tbody></table></div>
+    </details>
+  <% end %>
+</section>

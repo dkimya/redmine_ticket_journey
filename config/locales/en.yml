@@ -18,6 +18,7 @@ en:
   permission_view_performance_qa_level_3: "Performance QA / Testers — Detail Level 3"
   permission_manage_qa_scoring_corrections: "Manage QA scoring corrections"
   permission_view_developer_of_the_month: "View Developer of the Month (confidential)"
+  permission_manage_developer_award_decisions: "Manage Developer of the Month review decisions (confidential)"
   ticket_journey:
     title: "Ticket Journey Report"
     menu_caption: "PMO Dashboard"

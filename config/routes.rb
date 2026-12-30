@@ -2,6 +2,7 @@ Rails.application.routes.draw do
   scope '/projects/:project_id' do
     get 'performance', to: 'performance_dashboard#index', as: 'performance_dashboard'
     get 'performance/developer_of_the_month', to: 'performance_dashboard#developer_award', as: 'performance_developer_award'
+    post 'performance/developer_of_the_month/resolve', to: 'performance_dashboard#developer_award_resolution', as: 'performance_developer_award_resolution'
     post 'performance/qa_correction', to: 'performance_dashboard#qa_correction', as: 'performance_qa_correction'
     get  'ticket_journey',              to: 'ticket_journey#index',    as: 'ticket_journey'
     get  'ticket_journey/pmo_control',  to: 'ticket_journey#pmo_control', as: 'ticket_journey_pmo_control'
