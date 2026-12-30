@@ -140,13 +140,14 @@ dates, selectors, totals, drill-downs and exports. Native issue and time-entry
 visibility still apply. Explicit PMO saved/report filters may narrow this
 population; they cannot widen it. The ordinary Redmine Issues list is unchanged.
 
-Each Performance tab has its own cumulative Levels 1–3 in Redmine's project
-role permissions. The Detail Levels catalog in plugin settings sets the minimum
+Each Performance tab has independent Levels 1–3 in Redmine's project
+role permissions. Checking a higher level initially selects the lower levels,
+which admins can then clear individually. The Detail Levels catalog sets the required
 level for each registered report section and drill-down. Live, Periodic and
 Ad-Hoc use the same policy for equivalent content. Direct drill-down requests,
 including the handoff to the Issues list, require access to that drill-down.
 Native Issues access continues to use Redmine permissions. Report results use
-visible projects where the viewer has at least the same tab level as on the
+visible projects where the viewer has every tab level granted on the
 report project, so opening a parent report cannot grant extra detail on a child.
 QA scoring corrections additionally require the separate correction permission.
 

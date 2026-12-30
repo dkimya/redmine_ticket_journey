@@ -7,11 +7,14 @@
         var before = Number(select.dataset.savedLevel);
         var after = Number(select.value);
         var affected = roles.filter(function (role) {
-          return (role.level >= before) !== (role.level >= after);
-        }).map(function (role) { return role.name; });
+          return role.levels.includes(before) !== role.levels.includes(after);
+        });
+        var gained = affected.filter(function (role) { return role.levels.includes(after); }).map(function (role) { return role.name; });
+        var lost = affected.filter(function (role) { return role.levels.includes(before); }).map(function (role) { return role.name; });
         var output = select.nextElementSibling;
         output.textContent = before === after ? '' : affected.length ?
-          (after < before ? ' Roles newly meeting this level: ' : ' Roles below the new level: ') + affected.join(', ') :
+          [gained.length ? 'Roles gaining access: ' + gained.join(', ') : '',
+            lost.length ? 'Roles losing access: ' + lost.join(', ') : ''].filter(Boolean).join('. ') :
           ' The same roles meet both levels.';
       });
     });
@@ -33,7 +36,7 @@
   var table = document.createElement('table');
   table.className = 'list';
   var caption = table.createCaption();
-  caption.textContent = 'Performance Dashboard · Higher levels include lower levels';
+  caption.textContent = 'Performance Dashboard';
   var heading = table.createTHead().insertRow();
   ['Performance Tab', 'Detail Level 1', 'Detail Level 2', 'Detail Level 3'].forEach(function (name) {
     var header = document.createElement('th');
@@ -54,11 +57,9 @@
       box.setAttribute('aria-label', row.name + ' Detail Level ' + (index + 1));
       line.insertCell().appendChild(box);
       if (oldLabel) oldLabel.remove();
-      if (row.boxes.slice(index + 1).some(function (higher) { return higher.checked; })) box.checked = true;
       box.addEventListener('change', function () {
         row.boxes.forEach(function (other, otherIndex) {
           if (box.checked && otherIndex < index) other.checked = true;
-          if (!box.checked && otherIndex > index) other.checked = false;
         });
       });
     });

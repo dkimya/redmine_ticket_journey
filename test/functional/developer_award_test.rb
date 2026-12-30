@@ -10,7 +10,9 @@ class DeveloperAwardTest < ActionController::TestCase
     @actor = User.find(2)
     @actor.update!(status: Principal::STATUS_ACTIVE)
     @role = Role.create!(name: 'Award review', permissions: [:view_issues, :view_time_entries,
-      :view_performance_tickets_level_3, :view_performance_returns_level_3, :view_performance_time_level_3])
+      :view_performance_tickets_level_1, :view_performance_tickets_level_2, :view_performance_tickets_level_3,
+      :view_performance_returns_level_1, :view_performance_returns_level_2, :view_performance_returns_level_3,
+      :view_performance_time_level_1, :view_performance_time_level_2, :view_performance_time_level_3])
     member = Member.find_or_initialize_by(project: @project, user: @actor)
     member.role_ids = [@role.id]
     member.save!
@@ -112,7 +114,8 @@ class DeveloperAwardTest < ActionController::TestCase
     Member.create!(project: disabled, principal: @actor, roles: [@role])
     limited = Project.create!(name: 'Limited source child', identifier: 'limited-source-award-child', parent: @project)
     limited.enabled_module_names |= ['ticket_journey']
-    limited_role = Role.create!(name: 'Tickets only reviewer', permissions: [:view_issues, :view_performance_tickets_level_3])
+    limited_role = Role.create!(name: 'Tickets only reviewer', permissions: [:view_issues,
+      :view_performance_tickets_level_1, :view_performance_tickets_level_2, :view_performance_tickets_level_3])
     Member.create!(project: limited, principal: @actor, roles: [limited_role])
     reviewer = Role.create!(name: 'Confidential award review', permissions: @role.permissions | [:view_developer_of_the_month])
     member = Member.find_by!(project: @project, user: @actor)

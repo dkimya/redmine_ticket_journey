@@ -27,12 +27,12 @@
   <% access = TicketJourney::PerformanceAccess %>
   <% roles = Role.order(:position).to_a %>
   <% content_for :header_tags do %><%= javascript_include_tag 'performance_role_matrix', plugin: 'redmine_ticket_journey', defer: true %><% end %>
-  <p>Assign a starting level to each report section and drill-down. Change role grants under Administration → Roles and permissions. Level 2 includes Level 1. Level 3 includes both lower levels.</p>
+  <p>Assign a starting level to each report section and drill-down. Grant each level independently under Administration → Roles and permissions.</p>
   <p>Changing a level shows which role grants meet the new requirement. Embedded content also requires access to its parent section. Ad-Hoc filters, date ranges and sorting inherit their report’s rules.</p>
   <% access::TABS.each do |tab, title| %>
     <% role_levels = roles.map do |role|
-      level = access::LEVELS.reverse_each.find { |number| role.permissions.include?(access.permission(tab, number)) }.to_i
-      { name: role.name, level: level }
+      levels = access::LEVELS.select { |number| role.permissions.include?(access.permission(tab, number)) }
+      { name: role.name, levels: levels }
     end %>
     <details data-performance-role-levels="<%= role_levels.to_json %>">
       <summary><%= title %></summary>

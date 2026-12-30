@@ -561,7 +561,7 @@ class PerformanceDashboardTest < ActionController::TestCase
     assert_response :not_found
   end
 
-  test 'performance permissions gate tabs and direct drill-downs at the configured cumulative level' do
+  test 'performance permissions enforce exact levels for sections and direct drill-downs' do
     actor = User.find(2)
     actor.update!(status: Principal::STATUS_ACTIVE)
     role = Role.create!(name: 'Performance review', permissions: [:view_issues, :view_performance_time_level_2])
@@ -577,6 +577,16 @@ class PerformanceDashboardTest < ActionController::TestCase
     assert_select '.performance-tabs a', text: 'Tickets', count: 0
     get :index, params: context.merge(tab: 'tickets')
     assert_response :forbidden
+
+    Issue.stubs(:visible).returns(Issue.none)
+    get :index, params: context.merge(metric: 'time_due_today', owner_id: actor.id)
+    assert_response :success
+    assert_select 'h2', text: 'Active Tickets Due Today'
+    assert_select '.performance-time-performance', count: 0
+
+    get :index, params: context.merge(owner_id: actor.id)
+    assert_response :success
+    assert_select 'h3', text: /Age Distribution/, count: 0
 
     Issue.expects(:visible).never
     get :index, params: context.merge(metric: 'time_sv', owner_id: actor.id)

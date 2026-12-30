@@ -76,8 +76,12 @@ module TicketJourney
       "view_performance_#{tab}_level_#{level}".to_sym
     end
 
+    def self.granted_levels(user, project, tab)
+      LEVELS.select { |level| user.allowed_to?(permission(tab, level), project) }
+    end
+
     def self.granted_level(user, project, tab)
-      LEVELS.reverse_each.find { |level| user.allowed_to?(permission(tab, level), project) }.to_i
+      granted_levels(user, project, tab).last.to_i
     end
 
     def self.detail_labels(tab, mode)

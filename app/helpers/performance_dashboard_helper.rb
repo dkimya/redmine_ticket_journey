@@ -255,7 +255,7 @@ module PerformanceDashboardHelper
   end
 
   def performance_drilldown_link(label, path, **options)
-    if @performance_access_level
+    if @performance_access_levels
       query = Rack::Utils.parse_nested_query(URI.parse(path).query)
       metric = query['qa_detail'] || query['metric']
       if metric

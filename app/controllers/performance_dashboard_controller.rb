@@ -51,8 +51,8 @@ class PerformanceDashboardController < ApplicationController
     @performance_tab = params[:tab].presence || TicketJourney::PerformanceAccess::TABS.keys.find { |tab| performance_tab_visible?(tab) }
     return render_403 unless @performance_tab
     return render_404 unless TicketJourney::PerformanceAccess::TABS.key?(@performance_tab)
-    @performance_access_level = performance_level(@performance_tab)
-    return render_403 if @performance_access_level.zero?
+    @performance_access_levels = performance_levels(@performance_tab)
+    return render_403 if @performance_access_levels.empty?
 
     @ad_hoc_tickets = @ad_hoc && @performance_tab == 'tickets'
     prepare_ad_hoc_report if @ad_hoc
@@ -62,7 +62,7 @@ class PerformanceDashboardController < ApplicationController
     if detail
       required = TicketJourney::PerformanceAccess.detail_level(performance_access_settings, @performance_tab, @dashboard_type, detail)
       return render_404 unless required
-      return render_403 if @performance_access_level < required
+      return render_403 unless @performance_access_levels.include?(required)
     end
     return render_qa if @performance_tab == 'qa'
     return render_404 if @metric == 'matching' && !@ad_hoc_tickets
@@ -433,7 +433,7 @@ class PerformanceDashboardController < ApplicationController
 
   def qa_correction
     @performance_tab = 'qa'
-    @performance_access_level = performance_level('qa')
+    @performance_access_levels = performance_levels('qa')
     return render_403 unless performance_section_visible?(:false_pass_audit) && performance_detail_visible?('false_passes')
 
     issue = Issue.visible(User.current).where(project_id: performance_project_ids)
@@ -692,10 +692,10 @@ class PerformanceDashboardController < ApplicationController
   end
 
   def qa_correction_allowed?(issue)
-    level = TicketJourney::PerformanceAccess.granted_level(User.current, issue.project, 'qa')
+    levels = TicketJourney::PerformanceAccess.granted_levels(User.current, issue.project, 'qa')
     required = [TicketJourney::PerformanceAccess.section_level(performance_access_settings, 'qa', :false_pass_audit),
-      TicketJourney::PerformanceAccess.detail_level(performance_access_settings, 'qa', 'shared', 'false_passes')].max
-    level >= required &&
+      TicketJourney::PerformanceAccess.detail_level(performance_access_settings, 'qa', 'shared', 'false_passes')]
+    (required - levels).empty? &&
       performance_section_visible?(:false_pass_audit) && performance_detail_visible?('false_passes') &&
       User.current.allowed_to?(:manage_qa_scoring_corrections, @project) &&
       User.current.allowed_to?(:manage_qa_scoring_corrections, issue.project)
@@ -1522,9 +1522,9 @@ class PerformanceDashboardController < ApplicationController
       'time' => [%i[comparisons periodic_overview], %w[efficiency owner_dtc]] }.all? do |tab, (sections, metrics)|
       section_levels = sections.map { |section| access.section_level(performance_access_settings, tab, section) }
       detail_levels = metrics.map { |metric| access.detail_level(performance_access_settings, tab, 'periodic', metric) }
-      required = (section_levels + detail_levels).compact.max
-      required = [required, performance_level(tab)].max if project.id != @project.id
-      access.granted_level(User.current, project, tab) >= required
+      required = (section_levels + detail_levels).compact
+      required |= performance_levels(tab) if project.id != @project.id
+      (required - access.granted_levels(User.current, project, tab)).empty?
     end
   end
 
@@ -1550,8 +1550,10 @@ class PerformanceDashboardController < ApplicationController
 
   def performance_source_project_ids(scope, tab)
     return scope.map(&:id) if User.current.admin?
-    level = performance_level(tab)
-    scope.select { |project| TicketJourney::PerformanceAccess.granted_level(User.current, project, tab) >= level }.map(&:id)
+    required = performance_levels(tab)
+    scope.select do |project|
+      (required - TicketJourney::PerformanceAccess.granted_levels(User.current, project, tab)).empty?
+    end.map(&:id)
   end
 
   def performance_project_ids
@@ -1572,22 +1574,22 @@ class PerformanceDashboardController < ApplicationController
     @performance_access_settings ||= Setting.plugin_redmine_ticket_journey
   end
 
-  def performance_level(tab)
-    (@performance_levels ||= {})[tab] ||= TicketJourney::PerformanceAccess.granted_level(User.current, @project, tab)
+  def performance_levels(tab)
+    (@performance_levels ||= {})[tab] ||= TicketJourney::PerformanceAccess.granted_levels(User.current, @project, tab)
   end
 
   def performance_tab_visible?(tab)
-    performance_level(tab).positive?
+    performance_levels(tab).any?
   end
 
   def performance_section_visible?(section)
     required = TicketJourney::PerformanceAccess.section_level(performance_access_settings, @performance_tab, section)
-    required && @performance_access_level >= required
+    @performance_access_levels&.include?(required)
   end
 
   def performance_detail_visible?(metric, tab = @performance_tab, mode = @dashboard_type)
     required = TicketJourney::PerformanceAccess.detail_level(performance_access_settings, tab, mode, metric)
-    required && performance_level(tab) >= required
+    performance_levels(tab).include?(required)
   end
 
   def find_project
