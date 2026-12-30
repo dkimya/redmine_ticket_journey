@@ -60,6 +60,8 @@ class DeveloperAwardTest < ActionController::TestCase
     get :developer_award, params: { project_id: @project.identifier }
     assert_response :success
     assert_select 'h2', text: /Developer of the Month/
+    assert_select '.performance-type-tabs a[href=?]', performance_dashboard_path(@project, dashboard_type: 'periodic'), text: 'Back to Performance Dashboards', count: 1
+    assert_select '.performance-type-tabs .is-active[aria-current="page"]', text: 'Developer of the Month', count: 1
     assert_select 'form#developer-award-form[method=get]' do
       assert_select 'input[name=month][data-developer-award-month]'
       assert_select 'select[name="owner_ids[]"][multiple][data-developer-award-roster]'

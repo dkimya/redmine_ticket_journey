@@ -8,7 +8,7 @@
   <%= render 'ticket_journey/report_refresh_assets' %>
   <header class="performance-header">
     <nav class="performance-type-tabs" aria-label="Dashboard type">
-      <%= link_to 'Performance Dashboard', performance_dashboard_path(@project, dashboard_type: 'periodic'), class: 'performance-tab' %>
+      <%= link_to 'Back to Performance Dashboards', performance_dashboard_path(@project, dashboard_type: 'periodic'), class: 'performance-tab' %>
       <span class="performance-tab is-active" aria-current="page">Developer of the Month</span>
     </nav>
     <div class="performance-header-content">
