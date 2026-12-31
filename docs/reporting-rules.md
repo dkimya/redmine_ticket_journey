@@ -144,6 +144,11 @@ dates, selectors, totals, drill-downs and exports. Native issue and time-entry
 visibility still apply. Explicit PMO saved/report filters may narrow this
 population; they cannot widen it. The ordinary Redmine Issues list is unchanged.
 
+Live and Periodic have independent role permissions. Ad-Hoc has its own
+permission for either date mode. QA / Testers also requires its own permission
+across all modes. The required mode and QA permissions apply to the selected
+project and contributing subprojects. Developer of the Month has its own grant.
+
 Each Performance tab has independent Levels 1–3 in Redmine's project
 role permissions. Checking a higher level initially selects the lower levels,
 which admins can then clear individually. The Detail Levels catalog sets the required
