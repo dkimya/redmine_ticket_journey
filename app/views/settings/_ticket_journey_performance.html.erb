@@ -22,6 +22,7 @@
   <% end %></tbody></table></div>
   <p><%= label_tag 'settings_award_minimum_tickets', 'Minimum completed expected tickets' %><%= number_field_tag 'settings[award_minimum_tickets]', award_config['award_minimum_tickets']&.to_i, min: 0, step: 1, required: true %></p>
   <p><%= label_tag 'settings_award_minimum_score', 'Minimum total award points' %><%= number_field_tag 'settings[award_minimum_score]', award_config['award_minimum_score']&.to_f, min: 0, max: 100, step: 'any', required: true %></p>
+  <p><%= label_tag 'settings_award_v10ha_baseline_setter_ids', 'V10HA baseline setters (user IDs)' %><%= text_field_tag 'settings[award_v10ha_baseline_setter_ids]', settings['award_v10ha_baseline_setter_ids'], size: 30 %> Enter the three verified Redmine user IDs for Ali, Hadi and Hoda, separated by commas. Blank disables editing. Each setter also needs the explicit Manage V10HA award baselines permission and confidential source access.</p>
 </fieldset>
 <fieldset><legend>Performance Dashboard - Detail Levels</legend>
   <% access = TicketJourney::PerformanceAccess %>

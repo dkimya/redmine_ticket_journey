@@ -717,3 +717,25 @@ Deploy the Time model, working_calendar library, controller/helper/settings chan
 8. Run the full plugin suite only from a configured test Redmine root: bundle exec rake redmine:plugins:test NAME=redmine_ticket_journey RAILS_ENV=test. Local Ruby and a host test Redmine are unavailable; new Ruby tests are not locally executed. Existing JavaScript navigation/leaderboard tests pass.
 
 - Performance drill-down new tabs: deploy the shared helper plus updated header/owner-change/productivity partials. Check numeric/card/distribution/comparison/exclusion links on Tickets, Returns and Time open a new browser tab with the same date/owners, including explicit productivity month context. Owner-change audit links behave the same. Tooltips announce the new tab. Dashboard selection/scroll remains intact; sorting, pagination, filters and section navigation stay in their current tab. In the new drill-down tab, Back to Performance must use its normal dashboard URL without jumping browser history. Ctrl/Cmd-click and middle-click remain native browser behavior. Nine local JavaScript tests pass; full Redmine rendering/browser verification is pending.
+
+## V10HA acceptance preview - historical Age, baseline and QA review
+
+Deploy the controller, services, views, models, routes, settings and migrations
+together. From the configured Redmine root, use the existing plugin migration
+procedure for migrations **008** (award baselines) and **009** (V10HA QA reviews)
+before serving the updated preview. Restart Redmine using the existing host
+procedure. No new custom fields or Return Count storage are required.
+
+- In the plugin settings enter exactly the three verified active Redmine user IDs
+  for Ali, Hadi and Hoda (leave blank to disable all baseline writes). Assign
+  Manage V10HA award baselines only to authorized users. Assign Review V10HA
+  award QA flags to authorized reviewers. Do not grant these roles automatically.
+- Verify confidentiality, scope and issue/CF57/time visibility, stale evidence and
+  revision checks, rejection of exclusions, and legacy report isolation on a test
+  Redmine host. Verify historical contributor IDs, all Age ledger totals, direct
+  gate resets and HTML/CSV parity against independently reconciled October and
+  November samples. Inspect latency and memory on a representative dataset.
+- Keep V10HA an acceptance preview. Baselines and QA dispositions do not authorize
+  an official award. Verified factual corrections, frozen Hadi proposal/Ali
+  approval and effective policy activation are still pending. Never run tests
+  against production data.

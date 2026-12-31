@@ -24,7 +24,7 @@
     </div>
   </header>
   <% if @award_v10ha_preview %>
-    <p class="periodic-provisional"><strong>V10HA acceptance preview (read-only).</strong> The approved numeric thresholds and non-waivable four-return check are available for validation. Delivery uses a reconstructed Periodic denominator, not an approved monthly baseline. Net Ticket Age and official approval are not yet implemented; totals and selection remain unavailable. Legacy review decisions are not applied.</p>
+    <p class="periodic-provisional"><strong>V10HA acceptance preview.</strong> Delivery uses a recorded developer-specific baseline when available, otherwise a reconstructed Periodic denominator (provisional). Net Ticket Age uses historical completed and Pending cohorts. Only complete evidence earns Age points or a comparison rank. Legacy review decisions are not applied; an official award cannot be approved here.</p>
   <% else %>
     <p class="periodic-provisional"><strong>Provisional report.</strong> Original scores use the reconstructed Periodic workload and raw First Time Pass. Adjusted scores reflect recorded award-only decisions. The source reports and tickets are unchanged. No approved historical baseline or official winner is declared. Report only on the agreed developer roster.</p>
   <% end %>
@@ -69,27 +69,71 @@
           <thead><tr><th>Criterion</th><th>Source input</th><th>Adjusted actual</th><th>Target</th><th>Eligibility limit</th><th>Normalized score</th><th>Weighted points</th><th>Check</th></tr></thead>
           <tbody><% entry[:criteria].each do |key, item| %>
             <% tab, metric, input = case key
-              when 'delivery' then ['tickets', 'expected', "#{entry[:completed][:weight]} / #{entry[:expected][:weight]} CW; #{entry[:completed][:count]} / #{entry[:expected][:count]} tickets; #{entry[:expected][:missing_weight]} missing weights"]
+              when 'delivery' then ['tickets', 'expected', "#{entry[:completed][:weight]} / #{entry[:delivery_denominator]} CW; #{entry[:completed][:count]} / #{entry[:expected][:count]} tickets; #{entry[:expected][:missing_weight]} missing weights"]
               when 'quality' then ['returns', 'returns_open', "#{entry[:returns][:sets]['returns_0'].size} / #{entry[:returns][:population]} first-pass tickets"]
               when 'efficiency' then ['time', 'efficiency', "#{entry[:efficiency][:delivered_weight]} CW / #{entry[:efficiency][:actual_effort] || 'N/A'} owner hours; #{entry[:efficiency][:rows].size} paired tickets"]
-              when 'age' then ['time', 'owner_dtc', @award_v10ha_preview ? 'Net Ticket Age not yet available' : "#{entry[:age][:rows].size} measured total-done tickets"]
+              when 'age' then ['time', 'owner_dtc', @award_v10ha_preview ? "#{entry[:age][:rows].size} / #{entry[:age][:eligible_count]} measured; #{entry[:age][:unresolved_count]} unresolved" : "#{entry[:age][:rows].size} measured total-done tickets"]
               end %>
             <% raw_item = entry[:raw][:criteria].fetch(key) %>
             <% excluded_count = Array(entry[:exclusions][key]).size %>
             <tr><th scope="row"><%= @award_v10ha_preview && key == 'age' ? 'Net Ticket Age' : item[:label] %></th><td>
-              <% if !(@award_v10ha_preview && key == 'age') && developer_award_source_link?(tab, metric) && excluded_count.zero? %><%= performance_drilldown_link input, performance_dashboard_path(@project, **context, tab: tab, metric: metric) %><% else %><%= input %><% if !(@award_v10ha_preview && key == 'age') && developer_award_source_link?(tab, metric) %> · <%= performance_drilldown_link 'Original source', performance_dashboard_path(@project, **context, tab: tab, metric: metric) %><% end %><% end %>
+              <% if !(@award_v10ha_preview && key == 'age') && !(key == 'delivery' && entry[:baseline]) && developer_award_source_link?(tab, metric) && excluded_count.zero? %><%= performance_drilldown_link input, performance_dashboard_path(@project, **context, tab: tab, metric: metric) %><% else %><%= input %><% if !(@award_v10ha_preview && key == 'age') && developer_award_source_link?(tab, metric) %> · <%= performance_drilldown_link 'Original source', performance_dashboard_path(@project, **context, tab: tab, metric: metric) %><% end %><% end %>
               <% if excluded_count.positive? %><br><small><%= excluded_count %> award-only exclusions; original sources retain these tickets.</small><% end %>
               <% if item[:reason] %><br><small><%= item[:reason] %></small><% end %>
             </td><td title="<%= item[:actual]&.to_f %>"><%= fmt.call(item[:actual]) %><% if excluded_count.positive? %><br><small>Original: <%= fmt.call(raw_item[:actual]) %></small><% end %></td><td><%= fmt.call(item[:target]) %></td><td><%= key == 'age' ? '≤' : '≥' %> <%= fmt.call(item[:limit]) %></td><td><%= fmt.call(item[:normalized]) %></td><td><%= fmt.call(item[:points]) %><% if excluded_count.positive? %><br><small>Original: <%= fmt.call(raw_item[:points]) %></small><% end %></td><td><%= item[:check] %></td></tr>
           <% end %></tbody>
           <tfoot><tr class="periodic-total-row"><th colspan="6">Total / 100</th><td><%= fmt.call(entry[:total]) %></td><td><%= entry[:eligibility] %></td></tr></tfoot>
         </table></div>
+        <% if @award_v10ha_preview %>
+          <details><summary>Monthly Delivery baseline — <%= entry[:baseline] ? "record ##{entry[:baseline].id}" : 'reconstructed / provisional' %></summary>
+            <p>Periodic Expected CW: <%= entry[:expected][:weight] %>. Scoring denominator: <%= entry[:delivery_denominator] %> CW.</p>
+            <% Array(@award_baselines[owner.id]).reverse_each do |baseline| %>
+              <p>Revision #<%= baseline.id %>: <strong><%= baseline.expected_cw.to_s('F') %> CW</strong>, effective <%= format_date(baseline.effective_on) %>, recorded by user #<%= baseline.user_id %> at <%= format_time(baseline.created_at) %>. Source: <%= baseline.source %>. Reason: <%= baseline.reason %>.</p>
+            <% end %>
+            <% if @award_baseline_can_set %>
+              <%= form_tag performance_developer_award_baseline_path(@project), method: :post, class: 'developer-award-review-form' do %>
+                <%= hidden_field_tag :policy, 'V10HA', id: nil %><%= hidden_field_tag :month, @award_month, id: nil %>
+                <% @selected_owner_ids.each do |id| %><%= hidden_field_tag 'owner_ids[]', id, id: nil %><% end %>
+                <%= hidden_field_tag :baseline_owner_id, owner.id, id: nil %><%= hidden_field_tag :previous_baseline_id, entry[:baseline]&.id, id: nil %><%= hidden_field_tag :scope_digest, @award_baseline_scope_digest, id: nil %>
+                <%= label_tag "baseline-cw-#{owner.id}", 'Expected CW' %><%= number_field_tag :expected_cw, entry[:baseline]&.expected_cw, id: "baseline-cw-#{owner.id}", min: 0.000001, step: 0.000001, required: true %>
+                <%= label_tag "baseline-effective-#{owner.id}", 'Effective date' %><%= date_field_tag :effective_on, @period_start, id: "baseline-effective-#{owner.id}", max: @period_end, required: true %>
+                <%= label_tag "baseline-source-#{owner.id}", 'Planning source / evidence' %><%= text_field_tag :source, '', id: "baseline-source-#{owner.id}", maxlength: 1000, required: true %>
+                <%= label_tag "baseline-reason-#{owner.id}", 'Reason / revision details' %><%= text_area_tag :reason, '', id: "baseline-reason-#{owner.id}", maxlength: 1000, rows: 2, required: true %>
+                <%= submit_tag 'Record baseline revision', name: nil %>
+              <% end %>
+            <% end %>
+          </details>
+          <% age = entry[:age] %>
+          <details class="developer-award-age-ledger"><summary>Net Ticket Age evidence (<%= age[:rows].size %> measured; <%= age[:unresolved_count] %> unresolved)</summary>
+            <p><strong>Historical cohort:</strong> <%= age[:completed_count] %> completed, <%= age[:pending_count] %> Pending at RED, <%= age[:hold_excluded] %> On-Hold excluded. <strong>Measured subset:</strong> <%= age[:gross] %> gross − <%= age[:hold] %> On-Hold = <%= age[:net] %> net calendar days; mean <%= fmt.call(age[:measured_mean]) %>. <%= age[:complete] ? 'Complete and reconciled.' : 'Coverage incomplete or empty; subset mean does not earn points.' %></p>
+            <% unless age[:source_matched] %><p>Current-owner completion IDs do not match Periodic Total Actual Done.</p><% end %>
+            <% if age[:hidden_fields].to_i.positive? %><p>Ticket Owner is missing or not visible on <%= age[:hidden_fields] %> scoped candidates; historical coverage cannot be certified.</p><% end %>
+            <div class="autoscroll"><table class="list"><thead><tr><th>Ticket</th><th>Cohort / historical owner</th><th>Effective / current due</th><th>Start rule / journal</th><th>Endpoint / journal</th><th>Gross</th><th>On-Hold</th><th>Net</th><th>Evidence / exception</th></tr></thead><tbody>
+              <% age.fetch(:ledger, []).each do |row| %>
+                <tr><td><%= link_to "##{row[:id]}", issue_path(row[:id]), target: '_blank', rel: 'noopener' %></td><td><%= row[:cohort] %> (CF57 #<%= row[:owner] %>)<% if row[:current_owner] != row[:owner] %><br><small>Current owner #<%= row[:current_owner] %></small><% end %></td>
+                  <td><%= row[:effective_due] || '—' %> / <%= row[:current_due] || '—' %></td><td><%= row[:start] %> <%= row[:rule] %><% if row[:start_journal_id] %><br><%= link_to "Journal ##{row[:start_journal_id]}", issue_path(row[:id], anchor: "change-#{row[:start_journal_id]}") %><% end %></td>
+                  <td><%= row[:endpoint] %><% if row[:completion_journal_id] %><br><%= link_to "Journal ##{row[:completion_journal_id]}", issue_path(row[:id], anchor: "change-#{row[:completion_journal_id]}") %><% end %></td><td><%= row[:gross] %></td><td><%= row[:hold] %></td><td><%= row[:net] %></td><td><%= row[:reason] || 'Measured' %><% Array(row[:holds]).each do |hold| %><br><small><%= hold[:start_day] %> – <%= hold[:end_day] %> (journals <%= hold[:entry_id] || 'creation' %> / <%= hold[:exit_id] || 'endpoint' %>)</small><% end %><% Array(row[:corroboration]).each do |journal_id| %><br><%= link_to "D2 journal ##{journal_id}", issue_path(row[:id], anchor: "change-#{journal_id}") %><% end %></td></tr>
+              <% end %>
+            </tbody></table></div>
+          </details>
+        <% end %>
         <% if entry[:quality_gate] %>
           <% gate = entry[:quality_gate] %>
           <p><strong>Quality return eligibility: <%= gate[:check] %>.</strong> Unique Expected Done tickets with at least four qualifying total returns through RED:
             <%= gate[:count].nil? ? 'Pending' : gate[:count] %><%= ' (verified failures only; coverage incomplete)' if gate[:count] && !gate[:complete] %>.
             <% gate[:ids].each do |id| %><%= link_to "##{id}", issue_path(id), target: '_blank', rel: 'noopener' %> <% end %>
             An accepted QA explanation does not waive this gate.</p>
+          <% returned = entry[:evidence]['quality'].select { |row| row[:gate_streaks].present? } %>
+          <% if returned.any? %>
+            <details><summary>Same-gate return streak evidence (information only)</summary>
+              <p>Recorded direct forward passes reset only their own gate. Ambiguous reset evidence is displayed as Unknown. These streaks do not change the legacy accumulated-repeat alerts or award eligibility.</p>
+              <div class="autoscroll"><table class="list"><thead><tr><th>Ticket</th><th>Gate</th><th>Current streak</th><th>Maximum streak</th><th>Return / pass journal IDs</th></tr></thead><tbody>
+                <% returned.each do |row| %><% row[:gate_streaks].each do |key, streak| %><% next if streak[:returns].empty? %>
+                  <tr><td><%= link_to "##{row[:id]}", issue_path(row[:id]) %></td><td><%= key %> (<%= TicketJourney::ReturnCount::COUNTER_ROLES.fetch(key).to_s.humanize %>)</td><td><%= streak[:current].nil? ? 'Unknown' : streak[:current] %></td><td><%= streak[:maximum].nil? ? 'Unknown' : streak[:maximum] %></td><td><%= streak[:returns].join(', ') %> / <%= streak[:passes].join(', ') %></td></tr>
+                <% end %><% end %>
+              </tbody></table></div>
+            </details>
+          <% end %>
         <% end %>
         <% if entry[:low_volume] %><p>Minimum completed expected ticket count not met. Award evidence pending.</p><% end %>
         <% if entry[:below_score] %><p>Below configured overall minimum score.</p><% end %>
@@ -99,7 +143,7 @@
     <% end %>
     <section class="performance-section"><h3>Source notes</h3>
       <p>Reporting month: <%= format_date(@period_start) %> – <%= format_date(@period_end) %>. Retrieved: <%= format_time(@award_retrieved_at) %>. Project: <%= @project.name %>; authorized project IDs: <%= @award_project_ids.join(', ') %>. Redmine reporting timezone: <%= Time.zone.name %>.</p>
-      <p><% if @award_v10ha_preview %>Preview Delivery and Quality use the current Periodic cohort; verified historical Age and approved baselines are not yet available. Legacy repeat alerts are not true same-gate streaks. Efficiency uses the published paired expected-work rate. <% else %>Current visible due dates, weights, owners, status and settings are used. Only eligible completions through month-end that remain closed now count. Returns are counted across full recorded history through month-end, including merge conflicts. Consecutive return flags use the existing accumulated same-stage repeat definition, not a resettable streak. Efficiency uses the paired expected package including unfinished effort; Last Owner DTC uses Total Actual Done. Missing inputs and incomplete paired or duration coverage do not earn points.<% end %></p>
+      <p><% if @award_v10ha_preview %>Preview Delivery and Quality use the current Periodic completion cohort; historical Age uses reconstructed CF57, due date and status, and deducts only verified On-Hold calendar days. The current versioned baseline is separate from Periodic Expected CW; no official snapshot is frozen yet. Legacy repeat alerts remain separate from informational same-gate streaks. Efficiency uses the published paired expected-work rate. <% else %>Current visible due dates, weights, owners, status and settings are used. Only eligible completions through month-end that remain closed now count. Returns are counted across full recorded history through month-end, including merge conflicts. Consecutive return flags use the existing accumulated same-stage repeat definition, not a resettable streak. Efficiency uses the paired expected package including unfinished effort; Last Owner DTC uses Total Actual Done. Missing inputs and incomplete paired or duration coverage do not earn points.<% end %></p>
       <p>Additional minimum completed expected tickets: <%= @award_config['award_minimum_tickets'].to_i %>; additional minimum score: <%= fmt.call(@award_config['award_minimum_score']) %> (zero disables). Source drill-downs are linked only when the existing permission and project scope match. CSV contains input and contributor IDs for review; it is not a frozen approved snapshot.</p>
     </section>
   <% end %>

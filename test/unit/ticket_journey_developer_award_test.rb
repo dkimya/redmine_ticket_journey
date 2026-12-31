@@ -87,6 +87,13 @@ class TicketJourneyDeveloperAwardTest < ActiveSupport::TestCase
     assert_equal 'Ineligible', rejected[:eligibility]
   end
 
+  test 'V10HA baseline setter configuration requires three explicit distinct IDs' do
+    assert_equal [12, 34, 56], @rules.v10ha_baseline_setters('award_v10ha_baseline_setter_ids' => '12, 34 56')
+    ['', '12,34', '12,12,56', 'Ali,Hadi,Hoda', '12,34,0'].each do |value|
+      assert_empty @rules.v10ha_baseline_setters('award_v10ha_baseline_setter_ids' => value)
+    end
+  end
+
   test 'V10HA October and November sample arithmetic reconciles independent report inputs' do
     config = @rules.v10ha_config
     owner = Struct.new(:id)

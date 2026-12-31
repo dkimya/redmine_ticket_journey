@@ -54,6 +54,12 @@ module TicketJourney
       unless TicketJourney::DeveloperAward.valid_config?(TicketJourney::DeveloperAward.config(config))
         errors.add(:base, 'Developer of the Month: weights must be positive and sum to 100; targets and eligibility limits must be valid and ordered, and minimum tickets/score must be nonnegative (score at most 100).')
       end
+      if config['award_v10ha_baseline_setter_ids'].present?
+        ids = TicketJourney::DeveloperAward.v10ha_baseline_setters(config)
+        if ids.size != 3 || User.active.where(id: ids).count != 3
+          errors.add(:base, 'V10HA baseline setters must be three distinct active Redmine user IDs (Ali, Hadi and Hoda), or blank to disable editing.')
+        end
+      end
       activity_ids = Array(config['performance_periodic_development_activity_ids']).map(&:to_s).reject(&:blank?).uniq
       if activity_ids.any? && (activity_ids.any? { |id| !id.match?(/\A[1-9]\d*\z/) } || TicketJourney::PerformanceSettings.development_activities.where(id: activity_ids).count != activity_ids.size)
         errors.add(:base, 'Development activity mapping must use existing activities named Development.')

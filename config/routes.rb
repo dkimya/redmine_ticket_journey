@@ -3,6 +3,8 @@ Rails.application.routes.draw do
     get 'performance', to: 'performance_dashboard#index', as: 'performance_dashboard'
     get 'performance/developer_of_the_month', to: 'performance_dashboard#developer_award', as: 'performance_developer_award'
     post 'performance/developer_of_the_month/resolve', to: 'performance_dashboard#developer_award_resolution', as: 'performance_developer_award_resolution'
+    post 'performance/developer_of_the_month/baseline', to: 'performance_dashboard#developer_award_baseline', as: 'performance_developer_award_baseline'
+    post 'performance/developer_of_the_month/v10ha_review', to: 'performance_dashboard#developer_award_v10ha_review', as: 'performance_developer_award_v10ha_review'
     post 'performance/qa_correction', to: 'performance_dashboard#qa_correction', as: 'performance_qa_correction'
     post 'performance/qa_reason_assignment', to: 'performance_dashboard#qa_reason_assignment', as: 'performance_qa_reason_assignment'
     get  'ticket_journey',              to: 'ticket_journey#index',    as: 'ticket_journey'

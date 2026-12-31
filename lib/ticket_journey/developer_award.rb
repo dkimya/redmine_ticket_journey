@@ -24,6 +24,14 @@ module TicketJourney
       V10HA_DEFAULTS.transform_values { |value| number(value) }
     end
 
+    def self.v10ha_baseline_setters(settings)
+      raw = settings['award_v10ha_baseline_setter_ids'].to_s.strip
+      return [] if raw.empty?
+      ids = raw.split(/[\s,]+/)
+      return [] unless ids.size == 3 && ids.uniq.size == 3 && ids.all? { |id| id.match?(/\A[1-9]\d*\z/) }
+      ids.map(&:to_i)
+    end
+
     # A known qualifying failure is sufficient; zero requires complete coverage.
     # Count distinct issue IDs, not incidents. Accept/exclude review decisions
     # must never be passed to this raw eligibility check.

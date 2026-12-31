@@ -33,9 +33,9 @@ readers. See [deployment and parity checks](deployment.md).
 ## Developer of the Month V10HA acceptance preview (approved handover, 31 Dec 2026)
 
 Hadi approved all DOM-01–DOM-12 decisions in the V01HA implementation
-handover for the V10HA award. Only the first implementation stage is available
+handover for the V10HA award. The V10HA acceptance preview is available
 locally: select **V10HA (acceptance preview)** in the confidential award report.
-It is read-only, uses fixed 40/30/20/10 weights, Delivery target 100% and minimum
+It uses fixed 40/30/20/10 weights, Delivery target 100% and minimum
 93%, Quality target 100% and minimum 60%, Efficiency target 1.50 and minimum
 1.00 CW/h, and the Age target/limit of 10/20 days. No additional workload or
 overall minimum is applied. Legacy settings, decisions and default V01HA report
@@ -43,13 +43,20 @@ behavior are preserved. The independent non-waivable Quality eligibility gate
 counts distinct Expected Done tickets with at least four qualifying return
 incidents through RED, including prior months. Verified breaches fail even
 when another score is unavailable; zero requires verified cohort coverage.
-The preview shows raw Quality and existing legacy repeat alerts (true same-gate
-streak is not implemented). It cannot write review decisions or use legacy
-exclusions as factual corrections. Periodic Efficiency uses the published paired
-rate; access gaps and missing/invalid denominators remain pending. Delivery uses
-a provisional reconstructed Periodic baseline. Net Ticket Age is explicitly
-Pending: completed-only Last Owner DTC is not substituted. No final score,
-rank, provisional leader or official winner is claimed in the preview.
+The preview shows raw Quality, legacy repeat alerts and direct same-gate
+pass/reset evidence (ambiguous transitions remain unknown). Authorized V10HA
+reviewers may accept or reopen a flag against an evidence fingerprint; no
+exclusion or eligibility waiver is permitted. Legacy decisions are isolated.
+Periodic Efficiency uses the published paired rate; permission gaps and
+invalid denominators remain pending. Delivery uses a recorded developer-specific
+versioned baseline if available, or the provisional reconstructed Periodic
+denominator otherwise. Net Ticket Age reconstructs historical CF57/status/due
+at completion or RED, includes Periodic Total Actual Done and eligible historical
+Pending, excludes On-Hold at RED, establishes a supported opening in final
+tenure and deducts only clipped, merged On-Hold calendar intervals. Incomplete
+or unmatched census/unsupported opening evidence stays Pending; no DTC fallback.
+Complete scores may be ranked and a provisional leader shown; official approval
+is not available.
 
 The remaining approved implementation rules and release gates are tracked in
 [V10HA implementation status](developer-award-v10ha-implementation.md).

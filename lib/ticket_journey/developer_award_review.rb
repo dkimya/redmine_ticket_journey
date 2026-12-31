@@ -1,3 +1,5 @@
+require 'digest'
+
 module TicketJourney
   # Award-only decisions are criterion-specific; never edit shared Periodic data.
   module DeveloperAwardReview
@@ -38,24 +40,40 @@ module TicketJourney
       items
     end
 
-    # Read-only V10HA acceptance preview. Legacy award-only exclusions are not
+    # V10HA acceptance preview. Legacy award-only exclusions are not
     # approved factual corrections under the new policy and must not carry over.
-    # Until the historical census and baseline workflow are implemented, do not
-    # substitute completed-only Last Owner DTC or declare a winner.
-    def self.build_v10ha_preview(time, returns, owner_id:, first_day:, last_day:, scope_differences:, time_available:, quality_complete:)
+    # Do not substitute completed-only Last Owner DTC or declare an official winner.
+    def self.build_v10ha_preview(time, returns, owner_id:, first_day:, last_day:, scope_differences:, time_available:, quality_complete:, net_age: nil, baseline: nil, history: [])
       cohort = returns[:sets].fetch('returns_open')
       completed_ids = time[:tickets][:sets].fetch('completed').map { |row| row[:id] }.uniq.sort
       matched = cohort.map { |row| row[:id] }.uniq.sort == completed_ids
       gate = DeveloperAward.v10ha_quality_gate(cohort,
         complete: quality_complete && matched && !scope_differences.key?('returns'))
       raw = score(time, returns, DeveloperAward.v10ha_config, {}, scope_differences, time_available,
-        v10ha_preview: true, quality_gate: gate, quality_complete: gate[:complete])
+        v10ha_preview: true, quality_gate: gate, quality_complete: gate[:complete], net_age: net_age, baseline: baseline)
       problems = problem_rows(time, returns, owner_id: owner_id, first_day: first_day, last_day: last_day)
         .reject { |item| item[:criterion] == 'age' }
-      problems.each { |item| item.merge!(actionable: false, applied: false, decision: nil) }
+      if net_age
+        net_age.fetch(:ledger, []).each do |row|
+          next if row[:cohort].end_with?('excluded') || !row[:reason]
+          problems << { criterion: 'age', issue_id: row[:id], subject: row[:subject], severity: 'Pending', reason: row[:reason] }
+        end
+      end
+      latest = history.sort_by(&:id).index_by(&:issue_id)
+      flags_by_id = cohort.index_by { |row| row[:id] }
+      problems.each do |item|
+        item.merge!(actionable: false, applied: false, decision: nil)
+        next unless item[:criterion] == 'quality'
+        row = flags_by_id.fetch(item[:issue_id])
+        item[:reason] = "#{row[:return_count]} qualifying returns; #{row[:repeat_count]} legacy accumulated repeats. Review the evidence; accepting the flag retains original Quality and does not waive eligibility."
+        item[:evidence_digest] = Digest::SHA256.hexdigest(ActiveSupport::JSON.encode([row[:return_count], row[:repeat_count], row[:events], row[:gate_streaks]]))
+        item[:actionable] = gate[:complete] && scope_differences.empty?
+        item[:decision] = latest[item[:issue_id]]
+        item[:applied] = item[:actionable] && item[:decision]&.decision == 'accept' && item[:decision].evidence_digest == item[:evidence_digest]
+      end
       flags = cohort.select { |row| row[:return_count] >= 3 || row[:repeat_count] >= 2 }
-      pending_qa = problems.select { |item| item[:criterion] == 'quality' }
-      raw.merge(raw: raw, review_items: problems, decision_history: [], exclusions: {}, flags: flags,
+      pending_qa = problems.select { |item| item[:criterion] == 'quality' && !item[:applied] }
+      raw.merge(raw: raw, review_items: problems, decision_history: history, exclusions: {}, flags: flags,
         escalated: flags.select { |row| row[:return_count] >= 4 || row[:repeat_count] >= 3 },
         pending_qa: pending_qa, pending_escalation: pending_qa.any? { |item| item[:severity] == 'Escalate' })
     end
@@ -81,7 +99,7 @@ module TicketJourney
     end
 
     def self.score(time, returns, config, exclusions, scope_differences, time_available,
-                   v10ha_preview: false, quality_gate: nil, quality_complete: true)
+                   v10ha_preview: false, quality_gate: nil, quality_complete: true, net_age: nil, baseline: nil)
       omit = lambda do |key, rows|
         ids = Array(exclusions[key]).map { |item| item[:issue_id] }.to_set
         rows.reject { |row| ids.include?(row[:id]) }
@@ -95,7 +113,8 @@ module TicketJourney
       efficiency, age = time[:metrics].values_at('efficiency', 'owner_dtc')
       # Missing efficiency pairs and DTC rows already contribute no numeric
       # value. Exclusion can resolve their coverage check, not invent inputs.
-      delivery_ratio = DeveloperAward.ratio(completed[:weight], expected[:weight])
+      denominator = v10ha_preview && baseline ? baseline.expected_cw : expected[:weight]
+      delivery_ratio = DeveloperAward.ratio(completed[:weight], denominator)
       quality_ratio = DeveloperAward.ratio(quality[:sets]['returns_0'].size, quality[:population])
       actuals = { 'delivery' => delivery_ratio && delivery_ratio * 100, 'quality' => quality_ratio && quality_ratio * 100,
         'efficiency' => efficiency[:actual], 'age' => age[:actual] }
@@ -105,15 +124,23 @@ module TicketJourney
       unavailable['efficiency'] = 'Time permission or paired expected-work coverage is incomplete.' if !time_available || omit.call('efficiency', time[:sets]['efficiency_excluded']).any? || efficiency[:actual].nil?
       unavailable['age'] = 'Last Owner DTC history is incomplete or no ticket was measured.' if omit.call('age', time[:sets]['owner_dtc_excluded']).any? || age[:actual].nil?
       if v10ha_preview
+        unavailable['delivery'] = 'Completed CW is incomplete.' if completed[:missing_weight].positive?
+        if baseline && DeveloperAward.number(denominator)&.positive? && !completed[:missing_weight].positive?
+          unavailable.delete('delivery')
+        end
         # Periodic Efficiency deliberately uses its published paired subset.
         # Missing estimated-hour pairs are not automatically an award exclusion.
         # Permission gaps are still not waived.
         unavailable.delete('efficiency') if time_available && efficiency[:actual] &&
           time[:sets]['efficiency_excluded'].none? { |row| !row[:time_allowed] }
         unavailable['quality'] = 'Quality cohort or return-history coverage not verified.' unless quality_complete
-        actuals['age'] = nil
-        age = { actual: nil, rows: [] }
-        unavailable['age'] = 'V10HA historical Net Ticket Age census and ledger are not implemented yet.'
+        age = net_age || { actual: nil, rows: [], ledger: [], reason: 'Historical Net Ticket Age evidence not available.' }
+        actuals['age'] = age[:actual]
+        if age[:actual].nil? || !age[:complete]
+          unavailable['age'] = age[:reason] || 'Historical Net Ticket Age evidence not verified.'
+        else
+          unavailable.delete('age')
+        end
       end
       { 'delivery' => 'tickets', 'quality' => 'returns', 'efficiency' => 'time', 'age' => 'time' }.each do |criterion, tab|
         next unless scope_differences.key?(tab)
@@ -121,6 +148,7 @@ module TicketJourney
       end
       DeveloperAward.score(actuals, config, delivered_count: completed[:count], unavailable: unavailable, quality_gate: quality_gate).merge(
         expected: expected, completed: completed, returns: quality, efficiency: efficiency, age: age,
+        delivery_denominator: denominator, baseline: baseline,
         evidence: { 'delivery' => expected_rows, 'quality' => quality_rows, 'efficiency' => efficiency[:rows], 'age' => age[:rows] },
         completed_ids: completed_rows.map { |row| row[:id] }, first_pass_ids: quality[:sets]['returns_0'].map { |row| row[:id] })
     end

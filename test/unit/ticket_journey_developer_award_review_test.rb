@@ -75,7 +75,20 @@ class TicketJourneyDeveloperAwardReviewTest < ActiveSupport::TestCase
     assert_equal 'Ineligible', entry[:eligibility]
     assert_empty entry[:decision_history]
     assert_empty entry[:exclusions]
-    assert entry[:review_items].none? { |item| item[:actionable] }
+    assert entry[:review_items].select { |item| item[:actionable] }.all? { |item| item[:criterion] == 'quality' }
+  end
+
+  test 'V10HA QA acceptance is evidence specific and never waives the gate' do
+    args = { owner_id: '1', first_day: @first, last_day: @last, scope_differences: {}, time_available: true, quality_complete: true }
+    preview = ->(history) { TicketJourney::DeveloperAwardReview.build_v10ha_preview(@time, @returns, **args, history: history) }
+    flag = preview.call([])[:pending_qa].first
+    record = Struct.new(:id, :issue_id, :decision, :evidence_digest).new(1, 2, 'accept', flag[:evidence_digest])
+    reviewed = preview.call([record])
+    assert_empty reviewed[:pending_qa]
+    assert_equal 'Ineligible', reviewed[:quality_gate][:check]
+    assert_equal 50, reviewed[:criteria]['quality'][:actual]
+    record.evidence_digest = '0' * 64
+    assert_equal [2], preview.call([record])[:pending_qa].map { |item| item[:issue_id] }
   end
 
   private
