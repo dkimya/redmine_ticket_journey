@@ -92,6 +92,26 @@ class PerformanceQaTest < ActionController::TestCase
     assert_response :forbidden
   end
 
+  test 'historical assignment requires independent permission and an incident without original reason' do
+    @controller.stubs(:qa_reason_assignment_allowed?).returns(false)
+    TicketJourneyReturnReasonAssignment.expects(:assign).never
+    post :qa_reason_assignment, params: @params.merge(return_reason: 'Caused Side Effect', explanation: 'Confirmed by returner')
+    assert_response :forbidden
+  end
+
+  test 'authorized historical assignment preserves the QA report context' do
+    TicketJourneyPerformance.stubs(:history_for).returns({})
+    TicketJourneyQaReport.stubs(:changes).returns([
+      { id: 100, at: 2.days.ago, from: 'Feedback', to: 'Review', user_id: 2 },
+      { id: 101, at: 1.day.ago, from: 'Review', to: 'Returned', reason: nil, recorded_reason: nil }
+    ])
+    TicketJourneyReturnReasonAssignment.expects(:assign).with(@issue, detail_id: 101, reason: 'Caused Side Effect', explanation: 'Confirmed by returner').returns(nil)
+    post :qa_reason_assignment, params: @params.merge(return_reason: 'Caused Side Effect', explanation: 'Confirmed by returner')
+    assert_response :see_other
+    assert_includes response.location, 'qa-return-101'
+    assert_includes response.location, 'tab=qa'
+  end
+
   test 'missing reasons alone do not render an empty Corrections column' do
     stub_return_review(reason: nil)
     get :index, params: { project_id: @project.identifier, tab: 'qa', calculate: '1' }

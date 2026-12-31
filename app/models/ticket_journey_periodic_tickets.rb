@@ -64,6 +64,7 @@ class TicketJourneyPeriodicTickets
         end
         journal.details << TicketJourneyPerformance::HistoryDetail.new(property, key, old_value, value, detail_id)
       end
+    TicketJourneyReturnReasonAssignment.attach(result) if include_return_reason
     result
   end
 

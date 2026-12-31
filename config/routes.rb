@@ -4,6 +4,7 @@ Rails.application.routes.draw do
     get 'performance/developer_of_the_month', to: 'performance_dashboard#developer_award', as: 'performance_developer_award'
     post 'performance/developer_of_the_month/resolve', to: 'performance_dashboard#developer_award_resolution', as: 'performance_developer_award_resolution'
     post 'performance/qa_correction', to: 'performance_dashboard#qa_correction', as: 'performance_qa_correction'
+    post 'performance/qa_reason_assignment', to: 'performance_dashboard#qa_reason_assignment', as: 'performance_qa_reason_assignment'
     get  'ticket_journey',              to: 'ticket_journey#index',    as: 'ticket_journey'
     get  'ticket_journey/pmo_control',  to: 'ticket_journey#pmo_control', as: 'ticket_journey_pmo_control'
     get  'ticket_journey/executive_overview', to: 'ticket_journey#executive_overview', as: 'ticket_journey_executive_overview'
@@ -28,6 +29,7 @@ Rails.application.routes.draw do
     get  'ticket_journey/data_quality', to: 'ticket_journey#data_quality', as: 'ticket_journey_data_quality'
     get  'ticket_journey/original_sprint', to: 'ticket_journey#original_sprint', as: 'ticket_journey_original_sprint'
     get  'ticket_journey/issue/:id',    to: 'ticket_journey#show',     as: 'ticket_journey_issue'
+    post 'ticket_journey/return_reason_assignment', to: 'ticket_journey#return_reason_assignment', as: 'ticket_journey_return_reason_assignment'
     get  'ticket_journey/export',       to: 'ticket_journey#export',   as: 'ticket_journey_export'
   end
 end

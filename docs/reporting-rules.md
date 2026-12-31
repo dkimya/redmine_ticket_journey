@@ -168,10 +168,11 @@ follow the source closure actor, and testing hours follow the booked user.
 Selected-tester totals count each ticket once. The default full team view
 keeps other historical actors and pending attribution visible.
 
-Only a same-journal False QA Pass reason on a return from Review, Ready to Merge
+Only a same-journal or explicitly assigned historical False QA Pass reason on
+a return from Review, Ready to Merge
 or Final Check can deduct the ticket's CW from the preceding Feedback-to-
 Review actor. Each pass can be charged once. Missing or hidden reasons remain
-pending. The review table links to visible history and may show the last recorded
+pending. The review table links to visible history and may show the last known
 reason on an earlier return for context. Earlier reasons do not affect scoring
 for a later return. A Bug with visible current Detected By = QA credits its creator its CW.
 A visible current Bug Source of Test Escape separately deducts twice the Bug CW
@@ -188,10 +189,41 @@ may be selected again: if Redmine would omit an unchanged field detail, the
 plugin records the same old and new value in the new status journal. Existing
 field visibility and workflow permissions still apply. Normal edits while
 Returned, leaving Returned, and pre-existing history are unchanged. No new
-custom field, counter, migration or adjustments to historical reasons are
-introduced; legacy current-value reporting and the standard Return Count
-continue using their existing rules. Previously missing QA reasons remain
-pending. Implementation and host verification are described in deployment.
+custom field or counter is introduced by the new-return workflow; legacy
+current-value reporting and the standard Return Count continue using their
+existing rules. Previously missing QA reasons remain pending unless an
+authorized reviewer assigns a reason as described below. Implementation and
+host verification are described in deployment.
+
+### Historical return reason assignments (provisional, awaiting Hadi's review)
+
+PMO Ticket Details lists each visible transition into Returned for tickets with
+the visible applicable Return Reason field, with its date, source status,
+returner, original same-journal reason or assigned reason, and a link to the
+original journal. It is an incident history, not a replacement for the native
+qualifying Return Count. The QA False Test Pass review also offers assignment
+and revision on relevant historical incidents without an original reason.
+
+The opt-in **Assign historical return reasons** role permission is checked on
+both report and ticket projects, along with issue, journal and field visibility
+and the corresponding PMO or QA access. Use only the existing CF 66 choices.
+An explanation is mandatory. An append-only assignment records the original
+status journal-detail ID, issue ID, assigning user, timestamp, chosen reason and
+explanation. A different subsequent assignment creates a revision; an original
+same-journal reason always wins and cannot be edited through this feature.
+Original journals, current CF 66 values, and native return/repeat counts are
+never changed. No automatic historical backfill or new custom field is added.
+
+The latest visible assignment supplies the reason for that exact original
+incident, including historical reruns through its original return date. QA
+reason distribution and False QA Pass attribution, plus standard Live/Periodic
+Returns reason/merge classification and trends, consume it. A non-False-QA-Pass
+assignment resolves the QA review without a penalty; it remains visible for
+audit and revision. Existing QA scoring corrections are independent. Raw
+return counts, Developer of the Month raw Quality and legacy current-field
+PMO reason aggregates are unchanged. Unassigned historical incidents continue
+to follow their existing report-specific missing/reconstructed reason rules.
+These retrospective scoring choices are provisional until business review.
 
 Corrections exclude or reinstate individual return events and retain every
 decision, actor, timestamp and reason. The latest decision applies to historical

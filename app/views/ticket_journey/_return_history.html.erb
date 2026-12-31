@@ -1,0 +1,30 @@
+<% if @return_history %>
+  <div class="tj-card" id="return-history">
+    <h3>Return History</h3>
+    <p>Each visible transition into Returned is listed separately. Assigned historical reasons supplement missing journal reasons; they do not change the ticket or Return Count.</p>
+    <% if @return_history.empty? %>
+      <p>No visible return incidents.</p>
+    <% else %>
+      <div class="autoscroll"><table class="list">
+        <thead><tr><th>Return date</th><th>Transition</th><th>Returned by</th><th>Return Reason</th><% if @can_assign_return_reason %><th>Action</th><% end %></tr></thead>
+        <tbody>
+          <% @return_history.each do |event| %>
+            <tr>
+              <td><%= link_to format_time(event[:at]), issue_path(@issue, anchor: "change-#{event[:journal_id]}") %></td>
+              <td><%= event[:from] || 'Unknown' %> → Returned</td>
+              <td><%= @return_history_actors[event[:user_id]]&.name || 'Actor unavailable' %></td>
+              <td><%= event[:reason] || 'No reason recorded on this return' %>
+                <%= render 'ticket_journey/historical_return_reason_audit', event: event, actors: @return_history_actors %>
+              </td>
+              <% if @can_assign_return_reason %>
+                <td><% if event[:recorded_reason].blank? %>
+                  <%= render 'ticket_journey/historical_return_reason_form', event: event, issue: @issue, choices: @return_reason_field.possible_values, action_path: ticket_journey_return_reason_assignment_path(@project) %>
+                <% else %>Recorded in journal<% end %></td>
+              <% end %>
+            </tr>
+          <% end %>
+        </tbody>
+      </table></div>
+    <% end %>
+  </div>
+<% end %>

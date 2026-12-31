@@ -122,7 +122,7 @@
     <details class="performance-section performance-notes" id="qa-returns">
       <summary>False Test Pass review</summary>
       <% if @qa_tester_ids.empty? %>
-        <p>All return incidents by recorded reason: <%= report.return_reasons.sort.map { |label, count| "#{label}: #{count}" }.join(' · ').presence || 'None' %></p>
+        <p>All return incidents by recorded or assigned reason: <%= report.return_reasons.sort.map { |label, count| "#{label}: #{count}" }.join(' · ').presence || 'None' %></p>
       <% end %>
       <% correction_history_visible = performance_section_visible?(:corrections_history)
          correction_cells = report.returns.map do |row|
@@ -150,16 +150,22 @@
           <td>
             <% if reason_visible %>
               <%= event[:reason] || 'No reason recorded on this return' %>
+              <%= render 'ticket_journey/historical_return_reason_audit', event: event, actors: @qa_actors %>
               <% if prior_visible %>
-                <br>Last recorded reason: <%= prior_reason[:reason] %> (<%= qa_review_history_link(issue, prior_reason) %>)
+                <br>Last known reason<%= ' (assigned)' if prior_reason[:reason_assignment] %>: <%= prior_reason[:reason] %> (<%= qa_review_history_link(issue, prior_reason) %>)
               <% end %>
             <% else %>
               Return reason unavailable
             <% end %>
           </td>
-          <td><%= audit.last&.excluded? ? 'Excluded from QA scoring' : (row[:points] ? performance_number(row[:points]) : 'No penalty applied') %></td>
+          <td><%= event[:reason] == TicketJourneyQaReport::FALSE_PASS_REASON && audit.last&.excluded? ? 'Excluded from QA scoring' : (row[:points] ? performance_number(row[:points]) : 'No penalty applied') %></td>
           <td>
-            <% if audit.last&.excluded? || row[:points] %>
+            <% if reason_visible && (event[:reason].nil? || event[:reason_assignment]) && @qa_reason_assignable_projects.include?(issue.project_id) && @qa_reason_choices.any? %>
+              <%= render 'ticket_journey/historical_return_reason_form', event: event, issue: issue, choices: @qa_reason_choices, action_path: performance_qa_reason_assignment_path(@project, **@qa_params) %>
+            <% end %>
+            <% if reason_visible && event[:reason_assignment] && event[:reason] != TicketJourneyQaReport::FALSE_PASS_REASON %>
+              Resolved — not a False QA Pass.
+            <% elsif audit.last&.excluded? || row[:points] %>
               —
             <% elsif !reason_visible %>
               Ask a reviewer with access to check the return entry.

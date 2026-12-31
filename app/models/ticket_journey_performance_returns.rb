@@ -104,11 +104,13 @@ class TicketJourneyPerformanceReturns
       if journal.created_on <= cutoff
         journal.details.each do |detail|
           next unless detail.property == 'attr' && detail.prop_key == 'status_id'
+          assigned = reason_visible ? TicketJourneyReturnReasonAssignment.assignment_for(journal, detail) : nil
           transitions << {
             journal_detail_id: detail.id, journal_id: journal.id, at: journal.created_on,
             from_status: statuses[detail.old_value.to_s]&.name.to_s.strip,
             to_status: statuses[detail.value.to_s]&.name.to_s.strip,
-            reason: reason_visible ? reason.to_s.presence : nil
+            reason: reason_visible ? (assigned&.return_reason || reason.to_s.presence) : nil,
+            reason_assignment: assigned
           }
         end
       end

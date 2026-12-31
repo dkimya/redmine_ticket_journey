@@ -214,6 +214,35 @@ the same reason each record it in their own journal. Missing event reasons show
 as pending. The new Return Reason workflow below replaces the initial pilot's
 absence of fresh-reason enforcement.
 
+### Historical return reason assignments
+
+Apply plugin migration 005 before serving the updated reports. From the
+configured **test** Redmine root:
+
+```bash
+bundle exec rake redmine:plugins:migrate NAME=redmine_ticket_journey RAILS_ENV=test
+bundle exec rake redmine:plugins:test NAME=redmine_ticket_journey RAILS_ENV=test
+```
+
+After verified deployment, grant **Assign historical return reasons** under
+Dashboard only to approved reviewers (on both the report and relevant ticket
+projects). This is separate from **Manage QA scoring corrections**; no role
+receives the new grant automatically. Restart Redmine after deployment.
+On a test ticket with two historical returns, assign one missing reason from
+QA review, verify the exact incident in PMO Ticket Details, revise it and check
+the timestamped audit. Validate known original reasons cannot be overwritten,
+invalid choices/blank explanations fail, unrelated incident IDs fail, and
+read-only or hidden field/private-journal users cannot write or see hidden
+assignments. Test applicable trackers, nested projects and unauthorized POSTs.
+Verify Caused Side Effect resolves the QA review without penalty; False QA Pass
+applies only to the eligible preceding pass; Merge / Integration Conflict
+changes only the adjusted Returns classification, not the incident count.
+Compare Live, Periodic, historical cutoff, trends, raw Quality, legacy PMO
+reports and native Return Count. Verify original journal and current CF 66
+remain unchanged. Check full web requests and layout on the installed plugins.
+Production migration and restart follow the normal backed-up release procedure
+only after the configured test host passes; no production test suite execution.
+
 ### Mandatory Return Reason on new returns
 
 Before rollout, verify that CF 66 is the existing single-value Return Reason

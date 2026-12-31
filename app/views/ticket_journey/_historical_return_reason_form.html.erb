@@ -1,0 +1,12 @@
+<details>
+  <summary><%= event[:reason_assignment] ? 'Revise assigned reason' : 'Assign Return Reason' %></summary>
+  <%= form_tag action_path, method: :post do %>
+    <%= hidden_field_tag :issue_id, issue.id, id: nil %>
+    <%= hidden_field_tag :journal_detail_id, event[:id], id: nil %>
+    <p><%= label_tag "assigned-return-reason-#{event[:id]}", 'Return Reason' %><br>
+      <%= select_tag :return_reason, options_for_select(choices, event[:reason_assignment]&.return_reason), include_blank: true, required: true, id: "assigned-return-reason-#{event[:id]}" %></p>
+    <p><%= label_tag "assigned-return-explanation-#{event[:id]}", 'Confirmation / explanation' %><br>
+      <%= text_area_tag :explanation, '', required: true, maxlength: 1000, rows: 2, id: "assigned-return-explanation-#{event[:id]}" %></p>
+    <%= submit_tag 'Save assigned reason', name: nil %>
+  <% end %>
+</details>

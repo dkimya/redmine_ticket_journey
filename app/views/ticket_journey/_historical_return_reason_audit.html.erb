@@ -1,0 +1,9 @@
+<% if event[:reason_assignment] %>
+  <details><summary>Assigned after return (<%= Array(event[:reason_assignment_history]).size %> decision(s))</summary>
+    <ul>
+      <% Array(event[:reason_assignment_history]).reverse_each do |record| %>
+        <li><%= record.return_reason %> — <%= actors[record.user_id]&.name || 'Actor unavailable' %> — <%= format_time(record.created_at) %> — <%= record.explanation %></li>
+      <% end %>
+    </ul>
+  </details>
+<% end %>

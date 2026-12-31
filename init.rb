@@ -57,6 +57,7 @@ Redmine::Plugin.register :redmine_ticket_journey do
       end
     end
     permission :manage_qa_scoring_corrections, { performance_dashboard: [:qa_correction] }, require: :member
+    permission :manage_return_reason_assignments, { performance_dashboard: [:qa_reason_assignment], ticket_journey: [:return_reason_assignment] }, require: :member
     # Deliberately not granted by any migration or existing Performance role.
     permission :view_developer_of_the_month, { performance_dashboard: [:developer_award] }, read: true, require: :member
     permission :manage_developer_award_decisions, { performance_dashboard: [:developer_award_resolution] }, require: :member

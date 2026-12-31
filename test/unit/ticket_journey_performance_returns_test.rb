@@ -64,6 +64,22 @@ class TicketJourneyPerformanceReturnsTest < ActiveSupport::TestCase
     assert hidden.all? { |event| event[:reason].nil? && event[:merge_conflict].nil? }
   end
 
+  test 'assigned incident reason overrides only that event and never an original reason or hidden field' do
+    date = Date.new(2026, 10, 21)
+    history = [change(1, date - 3, '1'), change(2, date - 2, '1'), change(3, date - 1, '1', [
+      TicketJourneyPerformance::HistoryDetail.new('cf', '66', 'Bug', 'Bug', 10)
+    ])]
+    assignment = stub(return_reason: 'Merge / Integration Conflict')
+    history[1].return_reason_assignments = { 2 => [assignment] }
+    history[2].return_reason_assignments = { 3 => [assignment] }
+    events = TicketJourneyPerformanceReturns.events_for(issue, history, statuses, date, reason_value: 'Bug', reason_visible: true)
+    assert_equal ['Bug', 'Merge / Integration Conflict', 'Bug'], events.map { |event| event[:reason] }
+    assert_equal [false, true, false], events.map { |event| event[:merge_conflict] }
+    assert_equal [false, true, true], events.map { |event| event[:repeat] }
+    hidden = TicketJourneyPerformanceReturns.events_for(issue, history, statuses, date, reason_value: 'Bug', reason_visible: false)
+    assert hidden.all? { |event| event[:reason].nil? && event[:reason_assignment].nil? }
+  end
+
   test 'shared qualifying rules keep Task review returns excluded and deduplicate detail IDs' do
     date = Date.new(2026, 10, 21)
     history = [change(1, date, '3'), change(2, date, '1'), change(2, date, '1')]

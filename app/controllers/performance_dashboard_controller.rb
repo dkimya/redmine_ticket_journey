@@ -476,6 +476,30 @@ class PerformanceDashboardController < ApplicationController
       status: :see_other
   end
 
+  def qa_reason_assignment
+    @performance_tab = 'qa'
+    @performance_access_levels = performance_levels('qa')
+    return render_403 unless performance_section_visible?(:false_pass_audit) && performance_detail_visible?('false_passes')
+
+    issue = Issue.visible(User.current).where(project_id: performance_project_ids)
+      .joins(:tracker).where(trackers: { name: TicketJourneyQaReport::TECHNICAL_TRACKERS }).find(params[:issue_id])
+    return render_403 unless qa_reason_assignment_allowed?(issue)
+    cutoff = qa_filters
+    return render_404 unless cutoff
+
+    statuses = IssueStatus.all.index_by { |status| status.id.to_s }
+    history = TicketJourneyPerformance.history_for([issue.id], cutoff, include_return_reason: true)
+    changes = TicketJourneyQaReport.changes(history.fetch(issue.id, []), statuses).take_while { |change| change[:at] <= cutoff.in_time_zone.end_of_day }
+    event = TicketJourneyQaReport.false_passes(changes, reason_visible: true, include_resolved: true).find do |entry|
+      entry[:id].to_s == params[:journal_detail_id] && entry[:recorded_reason].nil?
+    end
+    return render_404 unless event
+
+    error = TicketJourneyReturnReasonAssignment.assign(issue, detail_id: event[:id], reason: params[:return_reason], explanation: params[:explanation])
+    flash[error ? :error : :notice] = error || 'Historical return reason saved.'
+    redirect_to performance_dashboard_path(@project, **@qa_params, anchor: "qa-return-#{event[:id]}"), status: :see_other
+  end
+
   private
 
   def prepare_ad_hoc_report
@@ -573,8 +597,12 @@ class PerformanceDashboardController < ApplicationController
       end
       @qa_correctable_projects = @qa_report.returns.map { |row| row[:issue] }.uniq(&:project_id)
         .select { |issue| qa_correction_allowed?(issue) }.map(&:project_id).to_set
+      @qa_reason_assignable_projects = @qa_report.returns.map { |row| row[:issue] }.uniq(&:project_id)
+        .select { |issue| qa_reason_assignment_allowed?(issue) }.map(&:project_id).to_set
+      field = IssueCustomField.find_by(id: TicketJourneyController::RETURN_REASON_CF_ID)
+      @qa_reason_choices = TicketJourney::ReturnReasonWorkflow.return_reason_field?(field) && field.field_format == 'list' && !field.multiple? ? field.possible_values : []
       actors = @qa_report.bugs.flat_map { |row| [row[:finder_id], row[:escape_actor]] }
-      @qa_report.returns.each { |row| actors.concat([row[:event][:pass][:user_id], *row[:audit].map(&:user_id)]) }
+      @qa_report.returns.each { |row| actors.concat([row[:event][:pass][:user_id], *row[:audit].map(&:user_id), *Array(row[:event][:reason_assignment_history]).map(&:user_id)]) }
       prepare_qa_review_history(actors)
       @qa_report.tested.each { |row| actors.concat(row[:verdicts].map(&:last)) }
       @qa_actors = User.where(id: actors.compact.uniq).index_by(&:id)
@@ -692,13 +720,21 @@ class PerformanceDashboardController < ApplicationController
   end
 
   def qa_correction_allowed?(issue)
+    qa_review_permission?(issue, :manage_qa_scoring_corrections)
+  end
+
+  def qa_reason_assignment_allowed?(issue)
+    qa_review_permission?(issue, :manage_return_reason_assignments)
+  end
+
+  def qa_review_permission?(issue, permission)
     levels = TicketJourney::PerformanceAccess.granted_levels(User.current, issue.project, 'qa')
     required = [TicketJourney::PerformanceAccess.section_level(performance_access_settings, 'qa', :false_pass_audit),
       TicketJourney::PerformanceAccess.detail_level(performance_access_settings, 'qa', 'shared', 'false_passes')]
     (required - levels).empty? &&
       performance_section_visible?(:false_pass_audit) && performance_detail_visible?('false_passes') &&
-      User.current.allowed_to?(:manage_qa_scoring_corrections, @project) &&
-      User.current.allowed_to?(:manage_qa_scoring_corrections, issue.project)
+      User.current.allowed_to?(permission, @project) &&
+      User.current.allowed_to?(permission, issue.project)
   end
 
   def profile_periodic_time_sql

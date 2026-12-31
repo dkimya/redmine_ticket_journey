@@ -82,13 +82,20 @@ score reconciliation remain unverified. Returns without their own recorded
 reason and escape Bugs without a confirmed source actor remain pending for
 individual scoring.
 
+Historical reason assignment and PMO Return History are implemented locally,
+pending Hadi's review of the retrospective scoring policy. Migration 005 and
+the independent permission are required. Ruby/host tests, full web requests,
+private journal visibility, deployment and performance measurements remain
+unverified. Hadi confirmed new return workflow behavior on 30 December; this
+does not verify the new historical assignment workflow.
+
 Hadi's follow-up mandatory Return Reason workflow and conditional Corrections
 column are implemented locally. Existing CF 66 values, historical journals and
 Return Count rules are preserved. Native workflow field permissions still need
 verification/configuration by an administrator on the test host. HTML/API/bulk
 requests, identical-reason journal persistence, installed-plugin interactions
-and deployed visuals are not yet verified; historic missing reasons remain
-pending rather than being backfilled.
+and deployed visuals are not yet verified; unassigned historic missing reasons
+remain pending rather than being automatically backfilled.
 
 The deployed tester filter initially found no members because Redmine has no
 Tester role. The supplied membership output confirmed in-scope QA and QA-L2

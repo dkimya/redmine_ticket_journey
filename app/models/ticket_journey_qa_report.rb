@@ -16,20 +16,21 @@ class TicketJourneyQaReport
 
   def self.changes(history, statuses)
     history.flat_map do |journal|
-      reason = journal.details.reverse.find do |detail|
-        detail.property == 'cf' && detail.prop_key == TicketJourneyController::RETURN_REASON_CF_ID.to_s
-      end
+      reason = TicketJourneyReturnReasonAssignment.recorded_reason(journal)
       journal.details.filter_map do |detail|
         next unless detail.property == 'attr' && detail.prop_key == 'status_id'
 
+        assignments = statuses[detail.value.to_s]&.name&.strip == 'Returned' ? TicketJourneyReturnReasonAssignment.assignments_for(journal, detail) : []
+        assignment = assignments.last
         { id: detail.id, journal_id: journal.id, at: journal.created_on, user_id: journal.user_id,
           from: statuses[detail.old_value.to_s]&.name&.strip, to: statuses[detail.value.to_s]&.name&.strip,
-          reason: reason&.value.to_s.strip.presence }
+          reason: reason || assignment&.return_reason, recorded_reason: reason, reason_assignment: assignment,
+          reason_assignment_history: assignments }
       end
     end
   end
 
-  def self.false_passes(changes, reason_visible:)
+  def self.false_passes(changes, reason_visible:, include_resolved: false)
     pass = nil
     last_reason = nil
     changes.filter_map do |change|
@@ -46,7 +47,7 @@ class TicketJourneyQaReport
       previous_pass, pass = pass, nil
       next unless previous_pass && FALSE_PASS_SOURCES.include?(change[:from])
 
-      next if reason && reason != FALSE_PASS_REASON
+      next if reason && reason != FALSE_PASS_REASON && !(include_resolved && change[:reason_assignment])
 
       change.merge(reason: reason, pass: previous_pass, prior_reason: prior_reason)
     end
@@ -292,7 +293,7 @@ class TicketJourneyQaReport
 
   def scan(batch)
     ids = batch.map(&:id)
-    history = TicketJourneyPerformance.history_for(ids, @finish, include_return_reason: true)
+    history = TicketJourneyPerformance.history_for(ids, @finish, include_return_reason: true, user: @user)
     reason_id = TicketJourneyController::RETURN_REASON_CF_ID
     fields = TicketJourneyPerformance.batch_field_values(batch,
       field_ids: [reason_id, TicketJourneyController::BUG_SOURCE_CF_ID, 70, detected_field&.id].compact)
@@ -348,10 +349,10 @@ class TicketJourneyQaReport
       recorded.each do |change|
         next unless change[:to] == 'Returned'
 
-        label = change[:reason] if reason_visible
+        label = reason_visible ? change[:reason] : nil
         @return_reasons[label || 'Reason unavailable'] += 1
       end
-      self.class.false_passes(recorded, reason_visible: reason_visible).each do |event|
+      self.class.false_passes(recorded, reason_visible: reason_visible, include_resolved: true).each do |event|
         next unless tester_in_scope?(event[:pass][:user_id])
 
         audit = corrections.fetch([issue.id, event[:id]], [])
@@ -391,7 +392,7 @@ class TicketJourneyQaReport
   end
 
   def penalty(weight, event, audit)
-    return if !weight || !event[:reason] || !event[:pass][:user_id]
+    return if !weight || event[:reason] != FALSE_PASS_REASON || !event[:pass][:user_id]
 
     audit.last&.excluded? ? 0 : FALSE_PASS_WEIGHT * weight
   end

@@ -138,7 +138,7 @@ class TicketJourneyPerformance
     [row[field].to_s.downcase, group_by == 'project' ? row[:project_id] : row[field].to_s]
   end
   HistoryDetail = Struct.new(:property, :prop_key, :old_value, :value, :id)
-  HistoryJournal = Struct.new(:id, :created_on, :details, :user_id)
+  HistoryJournal = Struct.new(:id, :created_on, :details, :user_id, :return_reason_assignments)
   FieldValue = Struct.new(:custom_field, :value)
 
   # Only the native field reader is known to use the persisted custom value.
@@ -282,7 +282,7 @@ class TicketJourneyPerformance
   # Fetch scalar changes only: journal notes and unrelated fields can dwarf the
   # report data. Future owner changes are needed to rewind reassigned tickets;
   # all status changes are needed for started/completion and historical status.
-  def self.history_for(issue_ids, date, owner_only: false, include_return_reason: false, include_owner_tenure: false)
+  def self.history_for(issue_ids, date, owner_only: false, include_return_reason: false, include_owner_tenure: false, user: User.current)
     result = Hash.new { |hash, id| hash[id] = [] }
     journals = {}
     scope = JournalDetail.joins(:journal)
@@ -310,6 +310,7 @@ class TicketJourneyPerformance
         end
         journal.details << HistoryDetail.new(property, key, old_value, value, detail_id)
       end
+    TicketJourneyReturnReasonAssignment.attach(result, user: user) if include_return_reason && !owner_only
     result
   end
 

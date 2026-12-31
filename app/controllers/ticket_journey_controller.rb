@@ -406,6 +406,16 @@ class TicketJourneyController < ApplicationController
 
     redirect_to ticket_journey_path(@project, issue_id: issue.id, view: 'detail')
   end
+
+  def return_reason_assignment
+    issue = Issue.visible(User.current).where(project_id: project_and_subproject_ids).find(params[:issue_id])
+    return render_403 unless [@project, issue.project].all? { |project| User.current.allowed_to?(:view_ticket_journey, project) && User.current.allowed_to?(:manage_return_reason_assignments, project) }
+
+    error = TicketJourneyReturnReasonAssignment.assign(issue, detail_id: params[:journal_detail_id],
+      reason: params[:return_reason], explanation: params[:explanation])
+    flash[error ? :error : :notice] = error || 'Historical return reason saved.'
+    redirect_to ticket_journey_path(@project, issue_id: issue.id, view: 'detail', anchor: 'return-history'), status: :see_other
+  end
   # ---------------------------------------------------------------
   # EXPORT — CSV download
   # ---------------------------------------------------------------
@@ -2626,6 +2636,12 @@ class TicketJourneyController < ApplicationController
     end
 
     @tracker_family_key = tracker_family_for_issue(@issue)
+    if User.current.allowed_to?(:view_ticket_journey, @issue.project)
+      @return_reason_field = TicketJourneyReturnReasonAssignment.field_for(@issue)
+      @return_history = TicketJourneyReturnReasonAssignment.incidents(@issue) if @return_reason_field
+      @can_assign_return_reason = [@project, @issue.project].all? { |project| User.current.allowed_to?(:manage_return_reason_assignments, project) }
+      @return_history_actors = User.where(id: Array(@return_history).flat_map { |event| [event[:user_id], *event[:reason_assignment_history].map(&:user_id)] }.compact.uniq).index_by(&:id)
+    end
     @duration_data = compute_issue_durations(@issue)
     @transitions = load_transitions(@issue)[@issue.id] || []
     @status_change_count = @transitions.count { |transition| !transition[:synthetic] }

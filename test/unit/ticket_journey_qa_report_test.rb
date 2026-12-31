@@ -27,6 +27,16 @@ class TicketJourneyQaReportTest < ActiveSupport::TestCase
     assert_nil TicketJourneyQaReport.false_passes([pass, hidden], reason_visible: false).sole[:reason]
   end
 
+  test 'assigned non-false-pass reason resolves the review without a penalty' do
+    pass = change(1, 'Feedback', 'Review', actor: 3)
+    incident = change(2, 'Review', 'Returned', reason: 'Caused Side Effect').merge(reason_assignment: stub(return_reason: 'Caused Side Effect'))
+    assert_empty TicketJourneyQaReport.false_passes([pass, incident], reason_visible: true)
+    event = TicketJourneyQaReport.false_passes([pass, incident], reason_visible: true, include_resolved: true).sole
+    assert_equal 'Caused Side Effect', event[:reason]
+    assert_nil TicketJourneyQaReport.allocate.send(:penalty, 5, event, [])
+    assert_nil TicketJourneyQaReport.false_passes([pass, incident], reason_visible: false, include_resolved: true).sole[:reason]
+  end
+
   test 'same day testing counts as Work and later testing counts as Rework' do
     day = Date.new(2026, 11, 12)
     activity = TicketJourneyQaReport::TEST_ACTIVITY

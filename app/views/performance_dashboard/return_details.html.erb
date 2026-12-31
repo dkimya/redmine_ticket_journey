@@ -30,7 +30,7 @@
         <tr class="performance-return-ticket"><td><%= link_to "##{issue.id}", issue_path(issue) %></td><td><%= issue.subject %></td><td><%= issue.project.name %></td><td><%= issue.tracker.name %></td><td><%= row[:owner_name] %></td><td><%= row[:status_name] %></td><% if @periodic_returns %><td><%= format_date(row[:delivered_at]) %></td><td><%= row[:category] ? TicketJourneyPeriodicTickets::LABELS.fetch(row[:category]) : 'Other Done' %></td><% end %><td><%= row[:return_count] %></td><td><%= row[:repeat_count] %></td>
           <% if show_audit %><td><details><summary>Show incidents</summary><ol>
             <% row[:events].each do |event| %><% next if (non_merge_audit && event[:merge_conflict] != false) || (unknown_audit && !event[:merge_conflict].nil?) %>
-              <li><%= link_to format_time(event[:at]), issue_path(issue, anchor: "change-#{event[:journal_id]}") %>: <%= event[:from_status] %> → Returned · <%= event[:reason] || 'Reason unavailable' %><%= ' · Merge Conflict' if event[:merge_conflict] %><%= ' · Consecutive repeat +1' if event[:repeat] %></li>
+              <li><%= link_to format_time(event[:at]), issue_path(issue, anchor: "change-#{event[:journal_id]}") %>: <%= event[:from_status] %> → Returned · <%= event[:reason] || 'Reason unavailable' %><%= ' (assigned after return)' if event[:reason_assignment] %><%= ' · Merge Conflict' if event[:merge_conflict] %><%= ' · Consecutive repeat +1' if event[:repeat] %></li>
             <% end %>
           </ol><% if row[:events].empty? %><p>No recorded qualifying returns.</p><% end %></details></td><% end %>
         </tr>
