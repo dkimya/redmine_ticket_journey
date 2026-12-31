@@ -10,6 +10,16 @@
   contributor reconciliation and full host acceptance are not run here.
   See [implementation register](developer-award-v10ha-implementation.md).
 
+- User-confirmed production diagnostics: #10638 referenced deleted status ID
+  16 on 23 July 2025 and was Archived 29 May 2026. The previous whole-timeline
+  status check incorrectly blocked November Age. Role-based full visibility
+  check also failed for 21 of 26 scoped projects, although CF57 was visible.
+  Local follow-up validates membership and relevant tenure before blocking on
+  unknown status IDs and compares actual scoped issue visibility, with project
+  diagnostics and journal links. Genuine hidden candidates remain Pending.
+  No journal edits or permission changes; deployment, actual visibility parity,
+  Ruby tests and production confirmation of the fix are still pending.
+
 - Live candidate/discovery improvement implemented locally 26 December 2026,
   enabled by default with optional rollback. It narrows discovery, bounds the
   historical candidate population to the existing owner-change audit window,

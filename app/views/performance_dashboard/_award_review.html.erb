@@ -4,6 +4,13 @@
   <h4>Review &amp; Resolve</h4>
   <% if @award_v10ha_preview %>
     <p>Acceptance preview. Authorized reviewers may accept or reopen a QA flag without altering its score or eligibility. Legacy decisions are not applied; the four-return gate cannot be waived. Correct verified factual errors at their source.</p>
+    <% gate = entry[:quality_gate] %>
+    <% if gate && !gate[:complete] %>
+      <% { missing_ids: 'Completed tickets missing from Quality', extra_ids: 'Unexpected Quality contributors', invalid_evidence_ids: 'Incomplete return evidence' }.each do |key, label| %>
+        <% if Array(gate[key]).any? %><p><strong><%= label %>:</strong> <% Array(gate[key]).each do |id| %><%= link_to "##{id}", issue_path(id), target: '_blank', rel: 'noopener' %> <% end %></p><% end %>
+      <% end %>
+      <% if Array(@award_coverage_diagnostics).any? { |project| project[:reasons].any? } %><p>Quality and Ticket Age coverage is restricted. See <%= link_to 'Coverage checks', '#award-coverage-checks' %> for the affected projects.</p><% end %>
+    <% end %>
   <% else %>
     <p>Correct missing data on the linked ticket and Apply again. An authorized reviewer can instead exclude a problematic item from its affected award criterion only, accept a QA flag without removing it from Quality, or reopen a decision. A reason is required. Existing Performance calculations are never changed.</p>
     <% unless @award_can_manage %><p class="periodic-provisional">Read-only review: an administrator must grant Manage Developer of the Month review decisions to authorized reviewers.</p><% end %>
@@ -28,7 +35,11 @@
           <tr id="<%= key %>">
             <td><%= link_to "##{item[:issue_id]}", issue_path(item[:issue_id]), target: '_blank', rel: 'noopener' %><% if item[:subject].present? %> <%= item[:subject] %><% end %></td>
             <td><%= TicketJourney::DeveloperAward::CRITERIA.fetch(item[:criterion])[:label] %></td>
-            <td><%= item[:reason] %></td>
+            <td><%= item[:reason] %>
+              <% Array(item[:unknown_statuses]).each do |evidence| %><br><small>Status ID <%= evidence[:status_id] || '(blank)' %>:
+                <% Array(evidence[:journal_ids]).each do |id| %><%= link_to "Journal ##{id}", issue_path(item[:issue_id], anchor: "change-#{id}") %> <% end %>
+                <%= 'Initial state (no recorded journal)' if evidence[:journal_ids].empty? %></small><% end %>
+            </td>
             <td>
               <strong><%= item[:applied] ? (latest.decision == 'exclude' ? 'Excluded' : 'Reviewed — original retained') : item[:severity] %></strong>
               <% if latest %><br><small>Last decision: <%= latest.decision.titleize %> by user #<%= latest.user_id %>, <%= format_time(latest.created_at) %>: <%= latest.reason %><%= ' (evidence changed; review again)' if @award_v10ha_preview && latest.evidence_digest != item[:evidence_digest] %><%= ' (not applied while coverage is restricted)' unless item[:actionable] %></small><% end %>

@@ -61,11 +61,24 @@ module TicketJourney
           @events.unshift({ id: journal.id, at: journal.created_on, before: state.dup, after: after })
         end
         @initial = state.dup
-        unless [@initial, *@events.map { |event| event[:after] }].all? { |point| statuses.key?(point[:status]) }
-          @error = 'Unknown historical status mapping.'
-        end
       rescue Date::Error
         @error = 'Invalid historical due date.'
+      end
+
+      # Missing status definitions do not invalidate a continuous ID replay.
+      # Validate the endpoint and relevant final tenure separately, and retain
+      # the original journal references without inventing a status mapping.
+      def unknown_statuses(cutoff, endpoint_id: nil, owner: nil)
+        chain = through(cutoff, endpoint_id: endpoint_id)
+        transfer = owner && chain.reverse.find { |event| event[:before][:owner] != event[:after][:owner] && event[:after][:owner] == owner }
+        chain = chain.drop_while { |event| event[:id] != transfer[:id] } if transfer
+        points = chain.flat_map do |event|
+          [event[:before][:status], event[:after][:status]].uniq.map { |id| [id, event[:id]] }
+        end
+        points << [initial[:status], nil] unless transfer
+        points.reject { |id, _journal| @statuses.key?(id) }.group_by(&:first).map do |id, entries|
+          { status_id: id, journal_ids: entries.filter_map(&:last).uniq }
+        end
       end
 
       def role(status_id)
@@ -180,7 +193,7 @@ module TicketJourney
     # Candidate census is collected in scoped batches, separately from the
     # current-owner Periodic selection. Only compact ledger rows survive.
     class Census
-      attr_reader :historical_owners
+      attr_reader :historical_owners, :hidden_field_project_ids
 
       def initialize(first_day:, last_day:, owner_ids:, statuses:, complete:)
         @first_day, @last_day = first_day, last_day
@@ -193,6 +206,7 @@ module TicketJourney
         @source_ids = Hash.new { |hash, key| hash[key] = [] }
         @historical_owners = Set.new
         @hidden_fields = 0
+        @hidden_field_project_ids = Set.new
       end
 
       def add(issue, values, history)
@@ -200,6 +214,7 @@ module TicketJourney
         unless field
           # Never inspect or disclose hidden CF57 history.
           @hidden_fields += 1
+          @hidden_field_project_ids << issue.project_id
           return
         end
         current = field.value.to_s.strip
@@ -220,6 +235,15 @@ module TicketJourney
           history: history, statuses: @statuses)
         if timeline.error
           owners.each { |owner| @ledger[owner] << row.merge(owner: owner, cohort: 'Unresolved membership', reason: timeline.error) }
+          return
+        end
+        red_state = timeline.state_at(@cutoff)
+        historical_unknowns = timeline.unknown_statuses(@cutoff)
+        unless @statuses.key?(red_state[:status])
+          owners.each do |owner|
+            @ledger[owner] << row.merge(owner: owner, cohort: 'Unresolved membership', historical_status: red_state[:status],
+              unknown_statuses: historical_unknowns, reason: unknown_status_reason(historical_unknowns, 'Unknown status at report end'))
+          end
           return
         end
         # Reuse the exact Periodic completion population, including Other Done.
@@ -255,7 +279,14 @@ module TicketJourney
         elsif [PENDING, HOLD].include?(state[:status]) && state[:due].nil?
           'Unscheduled excluded'
         end
-        return unless cohort
+        unless cohort
+          if historical_unknowns.any?
+            @ledger[owner] << row.merge(owner: owner, cohort: 'Outside reporting cohort excluded', effective_due: state[:due],
+              historical_status: state[:status], endpoint: DeveloperAwardAge.local_day(endpoint), unknown_statuses: historical_unknowns,
+              reason: 'Historical status mapping unavailable, but ticket is outside the reporting cohort.')
+          end
+          return
+        end
         row.merge!(owner: owner, cohort: cohort, effective_due: state[:due], historical_status: state[:status],
           endpoint: DeveloperAwardAge.local_day(endpoint), endpoint_at: endpoint, completion_journal_id: endpoint_id,
           due_history: timeline.events.filter_map do |event|
@@ -264,17 +295,28 @@ module TicketJourney
             end
           end)
         if cohort.end_with?('excluded')
+          row[:unknown_statuses] = historical_unknowns if historical_unknowns.any?
           row[:reason] = cohort == 'On-Hold excluded' ? 'On-Hold at RED.' : 'No effective due date at RED.'
         else
-          opening = timeline.anchor(endpoint, owner, endpoint_id: endpoint_id)
-          measurement = opening && timeline.measure(opening, endpoint, endpoint_id: endpoint_id)
-          if measurement
-            row.merge!(measurement).merge!(rule: opening[:rule], start_at: opening[:at], start_journal_id: opening[:journal_id], corroboration: opening[:corroboration])
+          relevant_unknowns = timeline.unknown_statuses(endpoint, endpoint_id: endpoint_id, owner: owner)
+          row[:unknown_statuses] = historical_unknowns if historical_unknowns.any?
+          if relevant_unknowns.any?
+            row[:reason] = unknown_status_reason(relevant_unknowns, 'Unknown status in final owner tenure')
           else
-            row[:reason] = 'No verified P1-P3/D1-D2 opening or invalid owner interval.'
+            opening = timeline.anchor(endpoint, owner, endpoint_id: endpoint_id)
+            measurement = opening && timeline.measure(opening, endpoint, endpoint_id: endpoint_id)
+            if measurement
+              row.merge!(measurement).merge!(rule: opening[:rule], start_at: opening[:at], start_journal_id: opening[:journal_id], corroboration: opening[:corroboration])
+            else
+              row[:reason] = 'No verified P1-P3/D1-D2 opening or invalid owner interval.'
+            end
           end
         end
         @ledger[owner] << row
+      end
+
+      def unknown_status_reason(evidence, prefix)
+        "#{prefix}: #{evidence.map { |entry| "ID #{entry[:status_id] || '(blank)'}" }.join(', ')}. Verify the historical mapping; do not edit the journal."
       end
 
       def report(owner_id, time)

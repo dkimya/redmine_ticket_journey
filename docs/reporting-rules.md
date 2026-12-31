@@ -58,6 +58,21 @@ or unmatched census/unsupported opening evidence stays Pending; no DTC fallback.
 Complete scores may be ranked and a provisional leader shown; official approval
 is not available.
 
+V10HA evaluates continuous raw status-ID replay before checking historical
+status definitions. An unknown ID on a ticket verified outside the monthly
+Age cohort is an audited exclusion, not a blocking exception. Unknown IDs at
+RED or in the relevant final-owner history through the endpoint remain Pending;
+unknown IDs before that tenure or after the endpoint do not reset or invalidate
+the measured opening. Journal ID discontinuities remain unresolved. No deleted
+status is recreated, mapped speculatively, or edited. Scope coverage compares
+all candidate issue IDs (authorized award projects, trackers, creation through
+RED) with the current viewer's native Issue.visible relation in SQL. A limited
+role alone is not a failure if the actual scope is fully visible. Missing issue
+or CF57 coverage blocks certification; only authorized project-level diagnosis,
+not hidden issue identifiers, counts, or details, is displayed. Check visible
+Quality contributor IDs and return evidence separately in Review & Resolve and
+CSV. Existing Periodic populations and V01HA behavior are unchanged.
+
 The remaining approved implementation rules and release gates are tracked in
 [V10HA implementation status](developer-award-v10ha-implementation.md).
 The first effective reporting month will be the first full calendar month after

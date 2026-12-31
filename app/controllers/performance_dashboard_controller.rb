@@ -1385,18 +1385,37 @@ class PerformanceDashboardController < ApplicationController
       anchor: "award-review-#{entry[:owner].id}"), status: :see_other
   end
 
-  # Do not certify zero four-return tickets for viewers with restricted Issue
-  # visibility or where the Ticket Owner field is not visible in the source scope.
-  def v10ha_quality_scope_complete?
-    return false if @award_scope_differences.key?('returns')
-    field = IssueCustomField.find_by(id: 57)
-    return false unless field
-    Project.where(id: @award_project_ids).all? do |project|
-      full_visibility = User.current.admin? || User.current.roles_for_project(project).any? do |role|
-        role.allowed_to?(:view_issues) && role.issues_visibility == 'all'
+  # Compare the *actual* candidate population, not just role configuration.
+  # This query returns only project-level coverage flags. It never loads,
+  # scores, exposes, or traverses journals of inaccessible issues.
+  def v10ha_project_coverage
+    @award_project_coverage ||= begin
+      field = IssueCustomField.find_by(id: 57)
+      candidates = performance_tracker_scope(Issue.where(project_id: @award_project_ids))
+        .where('issues.created_on <= ?', @period_end.in_time_zone.end_of_day)
+      visible_ids = Issue.visible(User.current).where(project_id: @award_project_ids).reselect('issues.id').unscope(:order)
+      incomplete_projects = candidates.where.not(id: visible_ids).distinct.pluck('issues.project_id').to_set
+      Project.where(id: @award_project_ids).order(:name, :id).map do |project|
+        reasons = []
+        reasons << 'Complete issue visibility not verified' if !User.current.allowed_to?(:view_issues, project) || incomplete_projects.include?(project.id)
+        reasons << 'Ticket Owner field (CF57) not visible or unavailable' unless field && field.visible_by?(project, User.current)
+        { project_id: project.id, name: project.name, reasons: reasons }
       end
-      field.visible_by?(project, User.current) && full_visibility
     end
+  end
+
+  # Do not certify zero four-return tickets when coverage is incomplete.
+  # A visible project may contain candidate-specific field availability gaps.
+  def v10ha_quality_scope_complete?
+    @award_coverage_diagnostics = v10ha_project_coverage.map do |project|
+      reasons = project[:reasons].dup
+      if @award_age_census&.hidden_field_project_ids&.include?(project[:project_id])
+        reasons << 'Ticket Owner field unavailable on scoped visible candidates'
+      end
+      project.merge(reasons: reasons)
+    end
+    !@award_scope_differences.key?('returns') && @award_coverage_diagnostics.size == @award_project_ids.size &&
+      @award_coverage_diagnostics.all? { |project| project[:reasons].empty? }
   end
 
   def save_developer_award_decision
@@ -1442,6 +1461,7 @@ class PerformanceDashboardController < ApplicationController
     headings += %w[RawScore RawEligibility RawExpectedCW RawCompletedCW RawFirstPass RawEligibleDelivered RawExpectedIDs RawCompletedIDs RawQualityIDs]
     headings += TicketJourney::DeveloperAward::CRITERIA.keys.flat_map { |key| %w[actual points check reason].map { |field| "raw_#{key}_#{field}" } }
     headings += %w[AdjustedQualityIDs DeliveryExcludedIDs QualityExcludedIDs EfficiencyExcludedIDs AgeExcludedIDs PendingQAIDs ReviewItems DecisionHistory Policy QualityReturnGate QualityFourReturnCount QualityFourReturnIDs QualityReturnCoverage NetAgeEligible NetAgeCompleted NetAgePending NetAgeOnHoldExcluded NetAgeMeasured NetAgeUnresolved NetAgeGrossDays NetAgeHoldDays NetAgeNetDays NetAgeMeasuredMeanExact NetAgeCoverage NetAgeSourceMatched NetAgeHiddenFields NetAgeLedgerJSON SameGateStreakJSON ScoringExpectedCW BaselineID BaselineSetterID BaselineEffectiveOn BaselineRecordedAt BaselineSource BaselineReason BaselineScope BaselineSupersedesID]
+    headings += %w[ProjectCoverageJSON QualityMissingContributorIDs QualityUnexpectedContributorIDs QualityInvalidEvidenceIDs]
     csv = CSV.generate do |out|
       out << headings
       @award_entries.each do |entry|
@@ -1476,6 +1496,11 @@ class PerformanceDashboardController < ApplicationController
         baseline = entry[:baseline]
         values += [entry[:delivery_denominator], baseline&.id, baseline&.user_id, baseline&.effective_on,
           baseline&.created_at&.iso8601, baseline&.source, baseline&.reason, baseline&.scope, baseline&.supersedes_id]
+        values += if @award_v10ha_preview
+          [ActiveSupport::JSON.encode(@award_coverage_diagnostics), *%i[missing_ids extra_ids invalid_evidence_ids].map { |key| Array(gate[key]).join(' ') }]
+        else
+          Array.new(4)
+        end
         out << values.map do |value|
           if value.is_a?(Rational)
             value.to_f

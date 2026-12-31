@@ -88,7 +88,63 @@ class TicketJourneyDeveloperAwardAgeTest < ActiveSupport::TestCase
     assert_match /Discontinuous/, bad.error
   end
 
+  test 'archived ticket with deleted historical status outside reporting month does not block census' do
+    @statuses['7'] = Status.new('Archived')
+    census = Age::Census.new(first_day: @day.beginning_of_month, last_day: @day, owner_ids: ['7'], statuses: @statuses, complete: true)
+    TicketJourneyPeriodicTickets.stubs(:row).returns({ done: false, current_status_name: 'Archived' })
+    census.add(candidate(10638, '2025-07-20', '7', nil), owner_values('7'), [
+      event(82963, '2025-07-23 06:29:51', status('2', '16')),
+      event(82964, '2025-07-23 06:30:04', status('16', '2')),
+      event(133258, '2026-05-29', status('2', '7'))])
+    census.add(candidate(2, '2026-11-20', '34', @day), owner_values('7'), [event(140000, '2026-11-21', status('33', '34'))])
+    report = census.report('7', empty_completion_report)
+    assert report[:complete]
+    assert_equal 10, report[:actual]
+    assert_equal 0, report[:unresolved_count]
+    archived = report[:ledger].find { |row| row[:id] == 10638 }
+    assert_equal 'Outside reporting cohort excluded', archived[:cohort]
+    assert_equal [{ status_id: '16', journal_ids: [82963, 82964] }], archived[:unknown_statuses]
+  end
+
+  test 'unknown status in measured tenure or at RED remains unresolved with journal evidence' do
+    census = Age::Census.new(first_day: @day.beginning_of_month, last_day: @day, owner_ids: ['7'], statuses: @statuses, complete: true)
+    TicketJourneyPeriodicTickets.stubs(:row).returns({ done: false, current_status_name: 'Pending' })
+    census.add(candidate(3, '2026-11-20', '34', @day), owner_values('7'), [
+      event(10, '2026-11-21', status('33', '16')), event(11, '2026-11-22', status('16', '34'))])
+    census.add(candidate(4, '2026-11-20', '16', @day), owner_values('7'), [event(12, '2026-11-21', status('33', '16'))])
+    report = census.report('7', empty_completion_report)
+    assert_not report[:complete]
+    assert_equal 2, report[:unresolved_count]
+    assert_match /final owner tenure: ID 16/, report[:ledger].first[:reason]
+    assert_match /report end: ID 16/, report[:ledger].last[:reason]
+  end
+
+  test 'unknown status in prior owner tenure or after RED is not a final tenure defect' do
+    t = timeline(time('2026-11-01'), '7', '16', @day, [
+      event(1, '2026-11-02', status('1', '16')), event(2, '2026-11-03', status('16', '33')),
+      event(3, '2026-11-04', owner('8', '7')), event(4, '2026-11-05', status('33', '34')),
+      event(5, '2026-12-01', status('34', '16'))])
+    cutoff = @day.in_time_zone.end_of_day
+    assert_nil t.error
+    assert_equal [{ status_id: '16', journal_ids: [1, 2] }], t.unknown_statuses(cutoff)
+    assert_empty t.unknown_statuses(cutoff, owner: '7')
+    assert_equal '34', t.state_at(cutoff)[:status]
+  end
+
   private
+
+  def candidate(id, created_on, status_id, due_date)
+    Struct.new(:id, :subject, :project_id, :tracker, :created_on, :status_id, :due_date)
+      .new(id, 'Synthetic ticket', 1, Struct.new(:name).new('Bug'), time(created_on), status_id, due_date)
+  end
+
+  def owner_values(value)
+    [Struct.new(:custom_field, :value).new(Struct.new(:id).new(57), value)]
+  end
+
+  def empty_completion_report
+    { tickets: { sets: { 'actual' => [] } }, metrics: { 'owner_dtc' => { rows: [] } } }
+  end
 
   def time(value)
     Time.zone.parse(value)

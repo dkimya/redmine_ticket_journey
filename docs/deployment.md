@@ -739,3 +739,15 @@ procedure. No new custom fields or Return Count storage are required.
   an official award. Verified factual corrections, frozen Hadi proposal/Ali
   approval and effective policy activation are still pending. Never run tests
   against production data.
+
+V10HA Pending diagnostics follow-up: no additional migrations or permission
+grants. Verify #10638 (status ID 16 in July 2025, Archived in May 2026) no longer
+blocks November Age when outside the cohort; audit its status/journals in the
+Age ledger if relevant to the selected endpoint owner. Verify a missing status
+at RED and in a measured final tenure still blocks, including a prior-owner
+boundary and future changes. Compare administrator and restricted-viewer
+results on test data with all-visible, genuinely hidden, future-created and
+CF57-unavailable candidate issues. Project-level coverage flags must not
+reveal restricted issue IDs, counts, subjects, owners or journals. Verify CSV
+and HTML coverage/evidence parity and the four-return gate. No production
+data changes or automatic access grants are required.

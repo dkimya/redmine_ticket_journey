@@ -103,6 +103,36 @@ class DeveloperAwardTest < ActionController::TestCase
     end
   end
 
+  test 'V10HA verifies actual scoped issue coverage and returns only project diagnostics' do
+    @role.update!(issues_visibility: 'default')
+    issue = Issue.where(project_id: @project.id).first!
+    tracker_name = TicketJourneyPerformance::TRACKERS.first
+    tracker = Tracker.find_by(name: tracker_name) || issue.tracker
+    tracker.update!(name: tracker_name) unless tracker.name == tracker_name
+    issue.update_columns(tracker_id: tracker.id, created_on: Time.zone.parse('2026-11-01'))
+    field = stub(visible_by?: true)
+    IssueCustomField.stubs(:find_by).with(id: 57).returns(field)
+    previous = User.current
+    User.current = @actor
+    @controller.instance_variable_set(:@award_project_ids, [@project.id])
+    @controller.instance_variable_set(:@award_scope_differences, {})
+    @controller.instance_variable_set(:@period_end, Date.new(2026, 11, 30))
+    # Simulate the visibility relation returned by the host; the scoped SQL
+    # comparison must not depend on role. No hidden issue IDs are returned.
+    Issue.stubs(:visible).with(@actor).returns(Issue.all)
+    assert @controller.send(:v10ha_quality_scope_complete?)
+    @controller.remove_instance_variable(:@award_project_coverage)
+    Issue.stubs(:visible).with(@actor).returns(Issue.where.not(id: issue.id))
+    assert_not @controller.send(:v10ha_quality_scope_complete?)
+    diagnostics = @controller.instance_variable_get(:@award_coverage_diagnostics)
+    assert_equal [{ project_id: @project.id, name: @project.name, reasons: ['Complete issue visibility not verified'] }], diagnostics
+    @controller.remove_instance_variable(:@award_project_coverage)
+    issue.update_columns(created_on: Time.zone.parse('2026-12-01'))
+    assert @controller.send(:v10ha_quality_scope_complete?), 'hidden issue created after RED is outside scope'
+  ensure
+    User.current = previous if previous
+  end
+
   test 'award needs no separate child grant when all source levels match' do
     child = Project.create!(name: 'Shared source child', identifier: 'shared-source-award-child', parent: @project)
     child.enabled_module_names |= ['ticket_journey']

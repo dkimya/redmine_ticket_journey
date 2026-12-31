@@ -41,6 +41,14 @@
       </details>
     </div>
   <% end %>
+  <% if @award_v10ha_preview && @award_coverage_diagnostics %>
+    <% gaps = @award_coverage_diagnostics.select { |project| project[:reasons].any? } %>
+    <details id="award-coverage-checks" class="periodic-provisional" <%= 'open' if gaps.any? %>>
+      <summary><strong>Coverage checks</strong> — <%= gaps.any? ? "#{gaps.size} projects require review" : 'Scoped issue and Ticket Owner visibility verified' %></summary>
+      <p>Actual issue coverage is checked for the reporting scope; restricted role settings alone do not prevent verification. No restricted ticket details or counts are shown.</p>
+      <% if gaps.any? %><ul><% gaps.each do |project| %><li><strong><%= project[:name] %> (#<%= project[:project_id] %>):</strong> <%= project[:reasons].join('; ') %>. Ask an administrator to verify access.</li><% end %></ul><% end %>
+    </details>
+  <% end %>
   <% unless @award_entries %>
     <p class="nodata">Choose a completed month and the developer roster, then Apply. Initial navigation does not scan tickets or time entries.</p>
   <% else %>
@@ -112,7 +120,7 @@
               <% age.fetch(:ledger, []).each do |row| %>
                 <tr><td><%= link_to "##{row[:id]}", issue_path(row[:id]), target: '_blank', rel: 'noopener' %></td><td><%= row[:cohort] %> (CF57 #<%= row[:owner] %>)<% if row[:current_owner] != row[:owner] %><br><small>Current owner #<%= row[:current_owner] %></small><% end %></td>
                   <td><%= row[:effective_due] || '—' %> / <%= row[:current_due] || '—' %></td><td><%= row[:start] %> <%= row[:rule] %><% if row[:start_journal_id] %><br><%= link_to "Journal ##{row[:start_journal_id]}", issue_path(row[:id], anchor: "change-#{row[:start_journal_id]}") %><% end %></td>
-                  <td><%= row[:endpoint] %><% if row[:completion_journal_id] %><br><%= link_to "Journal ##{row[:completion_journal_id]}", issue_path(row[:id], anchor: "change-#{row[:completion_journal_id]}") %><% end %></td><td><%= row[:gross] %></td><td><%= row[:hold] %></td><td><%= row[:net] %></td><td><%= row[:reason] || 'Measured' %><% Array(row[:holds]).each do |hold| %><br><small><%= hold[:start_day] %> – <%= hold[:end_day] %> (journals <%= hold[:entry_id] || 'creation' %> / <%= hold[:exit_id] || 'endpoint' %>)</small><% end %><% Array(row[:corroboration]).each do |journal_id| %><br><%= link_to "D2 journal ##{journal_id}", issue_path(row[:id], anchor: "change-#{journal_id}") %><% end %></td></tr>
+                  <td><%= row[:endpoint] %><% if row[:completion_journal_id] %><br><%= link_to "Journal ##{row[:completion_journal_id]}", issue_path(row[:id], anchor: "change-#{row[:completion_journal_id]}") %><% end %></td><td><%= row[:gross] %></td><td><%= row[:hold] %></td><td><%= row[:net] %></td><td><%= row[:reason] || 'Measured' %><% Array(row[:unknown_statuses]).each do |evidence| %><br><small>Status ID <%= evidence[:status_id] || '(blank)' %>: <% Array(evidence[:journal_ids]).each do |id| %><%= link_to "Journal ##{id}", issue_path(row[:id], anchor: "change-#{id}") %> <% end %><%= 'Initial state (no recorded journal)' if evidence[:journal_ids].empty? %></small><% end %><% Array(row[:holds]).each do |hold| %><br><small><%= hold[:start_day] %> – <%= hold[:end_day] %> (journals <%= hold[:entry_id] || 'creation' %> / <%= hold[:exit_id] || 'endpoint' %>)</small><% end %><% Array(row[:corroboration]).each do |journal_id| %><br><%= link_to "D2 journal ##{journal_id}", issue_path(row[:id], anchor: "change-#{journal_id}") %><% end %></td></tr>
               <% end %>
             </tbody></table></div>
           </details>

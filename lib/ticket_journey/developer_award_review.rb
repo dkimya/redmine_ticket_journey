@@ -46,9 +46,12 @@ module TicketJourney
     def self.build_v10ha_preview(time, returns, owner_id:, first_day:, last_day:, scope_differences:, time_available:, quality_complete:, net_age: nil, baseline: nil, history: [])
       cohort = returns[:sets].fetch('returns_open')
       completed_ids = time[:tickets][:sets].fetch('completed').map { |row| row[:id] }.uniq.sort
-      matched = cohort.map { |row| row[:id] }.uniq.sort == completed_ids
+      quality_ids = cohort.map { |row| row[:id] }.uniq.sort
+      matched = quality_ids == completed_ids
       gate = DeveloperAward.v10ha_quality_gate(cohort,
         complete: quality_complete && matched && !scope_differences.key?('returns'))
+      gate.merge!(missing_ids: completed_ids - quality_ids, extra_ids: quality_ids - completed_ids,
+        invalid_evidence_ids: cohort.reject { |row| row[:return_count].is_a?(Integer) && row[:return_count] >= 0 && row[:events].is_a?(Array) && row[:events].size == row[:return_count] }.map { |row| row[:id] }.uniq.sort)
       raw = score(time, returns, DeveloperAward.v10ha_config, {}, scope_differences, time_available,
         v10ha_preview: true, quality_gate: gate, quality_complete: gate[:complete], net_age: net_age, baseline: baseline)
       problems = problem_rows(time, returns, owner_id: owner_id, first_day: first_day, last_day: last_day)
@@ -56,7 +59,7 @@ module TicketJourney
       if net_age
         net_age.fetch(:ledger, []).each do |row|
           next if row[:cohort].end_with?('excluded') || !row[:reason]
-          problems << { criterion: 'age', issue_id: row[:id], subject: row[:subject], severity: 'Pending', reason: row[:reason] }
+          problems << { criterion: 'age', issue_id: row[:id], subject: row[:subject], severity: 'Pending', reason: row[:reason], unknown_statuses: row[:unknown_statuses] }
         end
       end
       latest = history.sort_by(&:id).index_by(&:issue_id)
