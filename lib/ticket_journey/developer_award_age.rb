@@ -123,26 +123,46 @@ module TicketJourney
         end
         # D2 needs affirmative scheduling AND work evidence. A due date alone,
         # Assignee, logged hours or release from hold are never sufficient.
-        # A same-boundary due-date commitment (or proven initial scheduling at
-        # creation) can be verified automatically. Other linked planning evidence
-        # must remain unresolved until it can be verified from a trusted source.
-        scheduled = if transfer
+        # Scheduling can be recorded at the opening boundary, or in a separate
+        # contemporaneous journal before the first work transition. Never use
+        # a later retrospective due-date edit to manufacture an opening.
+        scheduled_at_opening = if transfer
           transfer[:after][:due] && transfer[:before][:due] != transfer[:after][:due] && transfer[:before][:status] != HOLD
         else
           initial[:owner] == owner && initial[:due] && initial[:status] != HOLD
         end
-        return unless scheduled
-        work = tenure.find do |event|
+        work_index = tenure.index do |event|
           event[:after][:owner] == owner && event[:before][:status] != event[:after][:status] &&
             WORK_ROLES.include?(role(event[:after][:status])) && (!transfer || event[:id] != transfer[:id])
         end
-        return unless work
-        progress = tenure.drop_while { |event| event[:id] != work[:id] }.drop(1).find do |event|
+        return unless work_index
+        work = tenure[work_index]
+        schedule = nil
+        unless scheduled_at_opening
+          opening_state = transfer ? transfer[:after] : initial
+          opening_day = DeveloperAwardAge.local_day(transfer ? transfer[:at] : created_at)
+          return if transfer && transfer[:before][:status] == HOLD
+          return if opening_state[:status] == HOLD || (WORK_ROLES + [:done]).include?(role(opening_state[:status]))
+          # Only same-day scheduling in the uninterrupted tenure, before any
+          # work/hold boundary. Do not treat an unchanged inherited date as
+          # evidence of a new scheduling commitment.
+          prefix = tenure.take(work_index).reject { |event| transfer && event[:id] == transfer[:id] }
+          schedule = prefix.take_while do |event|
+            DeveloperAwardAge.local_day(event[:at]) == opening_day &&
+              event[:before][:owner] == owner && event[:after][:owner] == owner &&
+              [event[:before][:status], event[:after][:status]].none? { |id| id == HOLD || (WORK_ROLES + [:done]).include?(role(id)) }
+          end.find { |event| event[:after][:due] && event[:before][:due] != event[:after][:due] }
+          return unless schedule && work[:before][:due]
+          return unless prefix.drop_while { |event| event[:id] != schedule[:id] }.all? { |event| event[:after][:due] }
+        end
+        progress = tenure.drop(work_index + 1).find do |event|
           event[:after][:owner] == owner && event[:before][:status] != event[:after][:status] &&
             (WORK_ROLES + [:done]).include?(role(event[:after][:status]))
         end
         return unless progress
-        opening('D2', transfer ? transfer[:at] : created_at, transfer&.fetch(:id), [work[:id], progress[:id]])
+        evidence = [schedule&.fetch(:id), work[:id], progress[:id]].compact
+        opening('D2', transfer ? transfer[:at] : created_at, transfer&.fetch(:id), evidence)
+          .merge(scheduling_journal_id: schedule ? schedule[:id] : transfer&.fetch(:id))
       end
 
       def opening(rule, at, journal_id, corroboration = [])
@@ -306,7 +326,7 @@ module TicketJourney
             opening = timeline.anchor(endpoint, owner, endpoint_id: endpoint_id)
             measurement = opening && timeline.measure(opening, endpoint, endpoint_id: endpoint_id)
             if measurement
-              row.merge!(measurement).merge!(rule: opening[:rule], start_at: opening[:at], start_journal_id: opening[:journal_id], corroboration: opening[:corroboration])
+              row.merge!(measurement).merge!(rule: opening[:rule], start_at: opening[:at], start_journal_id: opening[:journal_id], corroboration: opening[:corroboration], scheduling_journal_id: opening[:scheduling_journal_id])
             else
               row[:reason] = 'No verified P1-P3/D1-D2 opening or invalid owner interval.'
             end

@@ -62,6 +62,53 @@ class TicketJourneyDeveloperAwardAgeTest < ActiveSupport::TestCase
     assert_nil unsupported.anchor(time('2026-11-12'), '7', endpoint_id: 3)
   end
 
+  test 'D2 recognizes separate same-day assignment and scheduling for the approved 14760 pattern' do
+    history = [event(153218, '2026-11-10 10:18:50', owner(nil, '1914')),
+      event(153219, '2026-11-10 10:19:42', due(nil, '2026-11-10')),
+      event(153254, '2026-11-10 15:44:08', status('1', '3')),
+      event(153360, '2026-11-10 20:57:38', status('3', '32')),
+      event(153632, '2026-11-12 22:11:19', status('32', '5'))]
+    @statuses['32'] = Status.new('Review')
+    t = timeline(time('2026-11-10 10:18:31'), '1914', '5', '2026-11-10', history)
+    endpoint = time('2026-11-12 22:11:19')
+    opening = t.anchor(endpoint, '1914', endpoint_id: 153632)
+    assert_equal 'D2', opening[:rule]
+    assert_equal 153218, opening[:journal_id]
+    assert_equal 153219, opening[:scheduling_journal_id]
+    assert_equal [153219, 153254, 153360], opening[:corroboration]
+    assert_equal [2, 0, 2], t.measure(opening, endpoint, endpoint_id: 153632).values_at(:gross, :hold, :net)
+  end
+
+  test 'D2 rejects separate next-day, retrospective, cancelled and hold-crossing scheduling' do
+    assigned = event(1, '2026-11-10 09:00', owner(nil, '7'))
+    work = event(4, '2026-11-11 10:00', status('1', '3'))
+    done = event(6, '2026-11-12', status('3', '5'))
+    cases = [
+      [assigned, event(2, '2026-11-11 09:00', due(nil, '2026-11-12')), work, done],
+      [assigned, work, event(5, '2026-11-11 11:00', due(nil, '2026-11-12')), done],
+      [assigned, event(2, '2026-11-10 10:00', due(nil, '2026-11-12')),
+        event(3, '2026-11-10 15:00', due('2026-11-12', nil)), event(7, '2026-11-11 09:00', due(nil, '2026-11-12')), work, done],
+      [assigned, event(2, '2026-11-10 10:00', status('1', '11')),
+        event(3, '2026-11-10 11:00', status('11', '1')), event(7, '2026-11-10 12:00', due(nil, '2026-11-12')), work, done]
+    ]
+    cases.each do |history|
+      t = timeline(time('2026-11-10'), '7', '5', '2026-11-12', history)
+      assert_nil t.error
+      assert_nil t.anchor(time('2026-11-12'), '7', endpoint_id: 6)
+    end
+  end
+
+  test 'D2 never reuses scheduling from a previous owner tenure' do
+    history = [event(1, '2026-11-10 09:00', owner(nil, '7')),
+      event(2, '2026-11-10 10:00', due(nil, '2026-11-12')),
+      event(3, '2026-11-10 11:00', owner('7', '8')),
+      event(4, '2026-11-10 12:00', owner('8', '7')),
+      event(5, '2026-11-11', status('1', '3')), event(6, '2026-11-12', status('3', '5'))]
+    t = timeline(time('2026-11-10'), '7', '5', '2026-11-12', history)
+    assert_nil t.error
+    assert_nil t.anchor(time('2026-11-12'), '7', endpoint_id: 6)
+  end
+
   test 'historical Pending survives later reschedule and closure; atomic owner and status changes' do
     t = timeline(time('2026-11-01'), '7', '5', '2026-12-05', [
       event(1, '2026-11-06', owner('8', '7'), status('1', '34')),

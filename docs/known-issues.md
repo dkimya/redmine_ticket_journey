@@ -20,6 +20,13 @@
   No journal edits or permission changes; deployment, actual visibility parity,
   Ruby tests and production confirmation of the fix are still pending.
 
+- User-confirmed #14760 history: owner assignment and scheduling occurred 52
+  seconds apart on 10 November 2026. The prior D2 rule rejected the separate
+  journals. Local follow-up supports a verified same-day commitment before work
+  in the same owner tenure, with separate scheduling/work/progress references.
+  Expected Age is 2 days, matching Hadi's sample; host confirmation remains
+  pending. External linked planning evidence is still not automatically used.
+
 - Live candidate/discovery improvement implemented locally 26 December 2026,
   enabled by default with optional rollback. It narrows discovery, bounds the
   historical candidate population to the existing owner-change audit window,

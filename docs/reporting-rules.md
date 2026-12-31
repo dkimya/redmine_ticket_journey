@@ -73,6 +73,18 @@ not hidden issue identifiers, counts, or details, is displayed. Check visible
 Quality contributor IDs and return evidence separately in Review & Resolve and
 CSV. Existing Periodic populations and V01HA behavior are unchanged.
 
+D2 contemporaneous planning: in addition to an explicit due-date commitment
+at ownership assignment (or at creation with that owner), a separate due-date
+commitment on the same report-local calendar day can corroborate the opening.
+It must be within the final uninterrupted CF57 tenure, before the first verified
+work transition and without an intervening work/On-Hold boundary before the
+commitment. The commitment must remain scheduled until the work transition;
+later work and progress must still be evidenced. The opening remains the
+ownership assignment/creation, not the scheduling event. Retain the separate
+scheduling journal and work/progress journals in the ledger and CSV. Next-day,
+retrospective, cancelled, prior-owner and unverified external planning evidence
+do not qualify automatically. No ticket-specific overrides.
+
 The remaining approved implementation rules and release gates are tracked in
 [V10HA implementation status](developer-award-v10ha-implementation.md).
 The first effective reporting month will be the first full calendar month after

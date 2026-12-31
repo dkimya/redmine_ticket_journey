@@ -751,3 +751,12 @@ CF57-unavailable candidate issues. Project-level coverage flags must not
 reveal restricted issue IDs, counts, subjects, owners or journals. Verify CSV
 and HTML coverage/evidence parity and the four-return gate. No production
 data changes or automatic access grants are required.
+
+D2 follow-up: no migration or configuration change. Verify #14760 against
+the user-confirmed history: CF57 assignment journal 153218 (10 November 2026
+10:18:50 UTC), scheduling journal 153219 (52 seconds later), work journal
+153254, progress journal 153360 and completion journal 153632 (12 November).
+Expected net Age is 2 calendar days, with zero On-Hold deduction. Verify the
+same-day rule, ledger/CSV journal evidence and the negative cases (next-day,
+after-work, cancelled, hold-crossing and prior-owner scheduling) on test data.
+No historical source edits; existing V01HA and Periodic behavior is unchanged.
