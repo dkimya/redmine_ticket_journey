@@ -27,6 +27,17 @@
   Expected Age is 2 days, matching Hadi's sample; host confirmation remains
   pending. External linked planning evidence is still not automatically used.
 
+- User-confirmed production evidence: a restricted reviewer saw only a subset
+  of a developer's November paired owner hours, inflating the provisional
+  Efficiency rate; the full-access denominator reconciled with Hadi's sample.
+  Local V10HA follow-up checks actual time-entry visibility for the exact
+  developer/month/paired contributor scope and withholds the rate/points when
+  coverage is incomplete. Only authorized visible subtotals and a generic
+  coverage diagnostic are exposed. No role grants or changes to the source
+  formula. Test-host and deployed confirmation pending. Separately, the user's
+  production diagnostics confirmed missing CW values are real data gaps, not
+  an algorithm defect; correct them through authorized planning review.
+
 - Live candidate/discovery improvement implemented locally 26 December 2026,
   enabled by default with optional rollback. It narrows discovery, bounds the
   historical candidate population to the existing owner-change audit window,

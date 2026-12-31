@@ -62,7 +62,7 @@
         <tbody><% @award_entries.each do |entry| %>
           <tr><td><%= entry[:rank] || '—' %></td><th scope="row"><a href="#award-owner-<%= entry[:owner].id %>"><%= entry[:owner].name %></a></th>
           <% entry[:criteria].each_value do |item| %><td title="<%= item[:actual]&.to_f %>"><%= fmt.call(item[:actual]) %><% if @award_v10ha_preview %><br><small><%= item[:check] %></small><% elsif item[:check] == 'Pending' && item[:actual] %><br><small>Coverage pending</small><% end %></td><% end %>
-          <td><strong><%= fmt.call(entry[:total]) %></strong><br><small>Original: <%= fmt.call(entry[:raw][:total]) %></small></td><td><%= entry[:eligibility] %></td><td><% if entry[:review_items].any? %><%= link_to(entry[:pending_escalation] ? 'Escalate' : (entry[:pending_qa].any? ? 'Review' : 'Review & Resolve'), "#award-review-#{entry[:owner].id}") %><br><small><%= entry[:review_items].count { |item| !item[:applied] } %> open items</small><% else %>No ticket-level items<% end %></td></tr>
+          <td><strong><%= fmt.call(entry[:total]) %></strong><br><small>Original: <%= fmt.call(entry[:raw][:total]) %></small></td><td><%= entry[:eligibility] %></td><td><% if entry[:review_items].any? %><%= link_to(entry[:pending_escalation] ? 'Escalate' : (entry[:pending_qa].any? ? 'Review' : 'Review & Resolve'), "#award-review-#{entry[:owner].id}") %><br><small><%= entry[:review_items].count { |item| !item[:applied] } %> open items</small><% elsif !(@award_v10ha_preview && entry.dig(:efficiency_coverage, :status) == 'Incomplete') %>No ticket-level items<% end %><% if @award_v10ha_preview && entry.dig(:efficiency_coverage, :status) == 'Incomplete' %><div><%= link_to 'Efficiency coverage review', "#award-review-#{entry[:owner].id}" %></div><% end %></td></tr>
         <% end %></tbody>
       </table></div>
       <p>Rank compares all complete scores before eligibility, using unrounded totals and then higher Quality. Only an eligible, untied candidate can lead. Values shown are rounded; eligibility is checked before rounding.</p>
@@ -79,7 +79,10 @@
             <% tab, metric, input = case key
               when 'delivery' then ['tickets', 'expected', "#{entry[:completed][:weight]} / #{entry[:delivery_denominator]} CW; #{entry[:completed][:count]} / #{entry[:expected][:count]} tickets; #{entry[:expected][:missing_weight]} missing weights"]
               when 'quality' then ['returns', 'returns_open', "#{entry[:returns][:sets]['returns_0'].size} / #{entry[:returns][:population]} first-pass tickets"]
-              when 'efficiency' then ['time', 'efficiency', "#{entry[:efficiency][:delivered_weight]} CW / #{entry[:efficiency][:actual_effort] || 'N/A'} owner hours; #{entry[:efficiency][:rows].size} paired tickets"]
+              when 'efficiency'
+                partial = @award_v10ha_preview && entry.dig(:efficiency_coverage, :status) == 'Incomplete'
+                hours = @award_v10ha_preview ? fmt.call(entry[:efficiency][:actual_effort]) : (entry[:efficiency][:actual_effort] || 'N/A')
+                ['time', 'efficiency', "#{entry[:efficiency][:delivered_weight]} CW / #{hours} #{partial ? 'visible owner hours (partial, not scored)' : 'owner hours'}; #{entry[:efficiency][:rows].size} paired tickets"]
               when 'age' then ['time', 'owner_dtc', @award_v10ha_preview ? "#{entry[:age][:rows].size} / #{entry[:age][:eligible_count]} measured; #{entry[:age][:unresolved_count]} unresolved" : "#{entry[:age][:rows].size} measured total-done tickets"]
               end %>
             <% raw_item = entry[:raw][:criteria].fetch(key) %>

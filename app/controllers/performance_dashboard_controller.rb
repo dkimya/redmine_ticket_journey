@@ -1275,7 +1275,8 @@ class PerformanceDashboardController < ApplicationController
         TicketJourney::DeveloperAwardReview.build_v10ha_preview(time, returns, owner_id: id, first_day: @period_start,
           last_day: @period_end, scope_differences: @award_scope_differences, time_available: @periodic_time_available,
           quality_complete: quality_complete, net_age: @award_age_census.report(id, time),
-          baseline: @award_baselines.fetch(owner.id, []).last, history: history.fetch(owner.id, []))
+          baseline: @award_baselines.fetch(owner.id, []).last, history: history.fetch(owner.id, []),
+          efficiency_coverage: v10ha_efficiency_coverage(time, id))
       else
         TicketJourney::DeveloperAwardReview.build(time, returns, owner_id: id, first_day: @period_start,
           last_day: @period_end, config: @award_config, history: history.fetch(owner.id, []),
@@ -1418,6 +1419,30 @@ class PerformanceDashboardController < ApplicationController
       @award_coverage_diagnostics.all? { |project| project[:reasons].empty? }
   end
 
+  # The stock Periodic rate uses visible owner hours on its paired expected
+  # tickets, including unfinished work. Verify the exact same owner, issue IDs
+  # and spent_on range without reading any restricted entry IDs, hours or counts.
+  # Do not mistake a visible subtotal (or zero visible entries) for full effort.
+  def v10ha_efficiency_coverage(time, owner_id)
+    unless @periodic_time_available
+      return { status: 'Incomplete', reason: 'Time entry access is not verified across the required projects.' }
+    end
+    if %w[tickets time].any? { |tab| @award_scope_differences.key?(tab) } ||
+        @award_coverage_diagnostics.any? { |project| project[:reasons].any? }
+      return { status: 'Incomplete', reason: 'Expected-work issue or Ticket Owner coverage is incomplete; Efficiency cannot be verified.' }
+    end
+    ids = time[:metrics].fetch('efficiency').fetch(:rows).map { |row| row[:id] }.uniq
+    return { status: 'Not applicable', reason: 'No paired expected-work tickets to verify.' } if ids.empty?
+
+    filters = { issue_id: ids, user_id: owner_id, spent_on: @period_start..@period_end }
+    visible_ids = TimeEntry.visible(User.current).where(filters).reselect('time_entries.id').unscope(:order)
+    if TimeEntry.where(filters).where.not(id: visible_ids).exists?
+      { status: 'Incomplete', reason: 'Complete time-entry visibility is not verified for the Efficiency contributor set. Ask an authorized administrator to review access.' }
+    else
+      { status: 'Verified', reason: nil }
+    end
+  end
+
   def save_developer_award_decision
     return render_403 unless @award_can_manage
     entry = @award_entries.find { |candidate| candidate[:owner].id.to_s == params[:decision_owner_id] }
@@ -1461,7 +1486,7 @@ class PerformanceDashboardController < ApplicationController
     headings += %w[RawScore RawEligibility RawExpectedCW RawCompletedCW RawFirstPass RawEligibleDelivered RawExpectedIDs RawCompletedIDs RawQualityIDs]
     headings += TicketJourney::DeveloperAward::CRITERIA.keys.flat_map { |key| %w[actual points check reason].map { |field| "raw_#{key}_#{field}" } }
     headings += %w[AdjustedQualityIDs DeliveryExcludedIDs QualityExcludedIDs EfficiencyExcludedIDs AgeExcludedIDs PendingQAIDs ReviewItems DecisionHistory Policy QualityReturnGate QualityFourReturnCount QualityFourReturnIDs QualityReturnCoverage NetAgeEligible NetAgeCompleted NetAgePending NetAgeOnHoldExcluded NetAgeMeasured NetAgeUnresolved NetAgeGrossDays NetAgeHoldDays NetAgeNetDays NetAgeMeasuredMeanExact NetAgeCoverage NetAgeSourceMatched NetAgeHiddenFields NetAgeLedgerJSON SameGateStreakJSON ScoringExpectedCW BaselineID BaselineSetterID BaselineEffectiveOn BaselineRecordedAt BaselineSource BaselineReason BaselineScope BaselineSupersedesID]
-    headings += %w[ProjectCoverageJSON QualityMissingContributorIDs QualityUnexpectedContributorIDs QualityInvalidEvidenceIDs]
+    headings += %w[ProjectCoverageJSON QualityMissingContributorIDs QualityUnexpectedContributorIDs QualityInvalidEvidenceIDs EfficiencyTimeCoverage EfficiencyTimeCoverageReason]
     csv = CSV.generate do |out|
       out << headings
       @award_entries.each do |entry|
@@ -1497,9 +1522,10 @@ class PerformanceDashboardController < ApplicationController
         values += [entry[:delivery_denominator], baseline&.id, baseline&.user_id, baseline&.effective_on,
           baseline&.created_at&.iso8601, baseline&.source, baseline&.reason, baseline&.scope, baseline&.supersedes_id]
         values += if @award_v10ha_preview
-          [ActiveSupport::JSON.encode(@award_coverage_diagnostics), *%i[missing_ids extra_ids invalid_evidence_ids].map { |key| Array(gate[key]).join(' ') }]
+          [ActiveSupport::JSON.encode(@award_coverage_diagnostics), *%i[missing_ids extra_ids invalid_evidence_ids].map { |key| Array(gate[key]).join(' ') },
+            entry.dig(:efficiency_coverage, :status), entry.dig(:efficiency_coverage, :reason)]
         else
-          Array.new(4)
+          Array.new(6)
         end
         out << values.map do |value|
           if value.is_a?(Rational)

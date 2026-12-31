@@ -133,6 +133,36 @@ class DeveloperAwardTest < ActionController::TestCase
     User.current = previous if previous
   end
 
+  test 'V10HA verifies exact owner-period Efficiency time coverage without returning hidden data' do
+    entry = TimeEntry.where.not(issue_id: nil).first!
+    previous = User.current
+    User.current = @actor
+    @controller.instance_variable_set(:@periodic_time_available, true)
+    @controller.instance_variable_set(:@award_scope_differences, {})
+    @controller.instance_variable_set(:@award_coverage_diagnostics, [])
+    @controller.instance_variable_set(:@period_start, entry.spent_on.beginning_of_month)
+    @controller.instance_variable_set(:@period_end, entry.spent_on.end_of_month)
+    time = { metrics: { 'efficiency' => { rows: [{ id: entry.issue_id }] } } }
+    TimeEntry.stubs(:visible).with(@actor).returns(TimeEntry.all)
+    assert_equal 'Verified', @controller.send(:v10ha_efficiency_coverage, time, entry.user_id.to_s)[:status]
+    # Another user's, unrelated ticket's or outside-month entry is not part of
+    # this developer's actual paired owner-hour denominator.
+    TimeEntry.stubs(:visible).with(@actor).returns(TimeEntry.where.not(id: entry.id))
+    result = @controller.send(:v10ha_efficiency_coverage, time, entry.user_id.to_s)
+    assert_equal 'Incomplete', result[:status]
+    assert_equal [:reason, :status], result.keys.sort
+    assert_equal 'Verified', @controller.send(:v10ha_efficiency_coverage, time, (entry.user_id + 100000).to_s)[:status]
+    unrelated = { metrics: { 'efficiency' => { rows: [{ id: entry.issue_id + 100000 }] } } }
+    assert_equal 'Verified', @controller.send(:v10ha_efficiency_coverage, unrelated, entry.user_id.to_s)[:status]
+    @controller.instance_variable_set(:@period_start, entry.spent_on.next_month.beginning_of_month)
+    @controller.instance_variable_set(:@period_end, entry.spent_on.next_month.end_of_month)
+    assert_equal 'Verified', @controller.send(:v10ha_efficiency_coverage, time, entry.user_id.to_s)[:status]
+    @controller.instance_variable_set(:@periodic_time_available, false)
+    assert_equal 'Incomplete', @controller.send(:v10ha_efficiency_coverage, time, entry.user_id.to_s)[:status]
+  ensure
+    User.current = previous if previous
+  end
+
   test 'award needs no separate child grant when all source levels match' do
     child = Project.create!(name: 'Shared source child', identifier: 'shared-source-award-child', parent: @project)
     child.enabled_module_names |= ['ticket_journey']

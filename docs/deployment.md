@@ -760,3 +760,15 @@ Expected net Age is 2 calendar days, with zero On-Hold deduction. Verify the
 same-day rule, ledger/CSV journal evidence and the negative cases (next-day,
 after-work, cancelled, hold-crossing and prior-owner scheduling) on test data.
 No historical source edits; existing V01HA and Periodic behavior is unchanged.
+
+V10HA Efficiency coverage follow-up: no migration or permission changes.
+Compare the same roster/month with an authorized full-visibility viewer and a
+restricted reviewer against the exact Efficiency contributor IDs. Include
+hidden entries on an unfinished expected ticket, other-owner/other-ticket and
+outside-month entries, no visible entries, missing project permissions and
+complete visibility despite restrictive role settings. Verify incomplete scope
+clears both original/adjusted Efficiency rates/points and prevents a comparison
+rank, retains independent known eligibility failures, and provides the
+developer-specific coverage diagnostic in HTML/CSV without hidden time-entry
+IDs, hours, counts or details. Confirm complete visibility reproduces standard
+Periodic Time's paired rate. Keep testing on non-production Redmine data.

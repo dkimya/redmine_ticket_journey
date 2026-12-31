@@ -4,6 +4,9 @@
   <h4>Review &amp; Resolve</h4>
   <% if @award_v10ha_preview %>
     <p>Acceptance preview. Authorized reviewers may accept or reopen a QA flag without altering its score or eligibility. Legacy decisions are not applied; the four-return gate cannot be waived. Correct verified factual errors at their source.</p>
+    <% if entry[:efficiency_coverage] && entry[:efficiency_coverage][:status] == 'Incomplete' %>
+      <p class="periodic-provisional"><strong>Efficiency coverage — Pending.</strong> <%= entry[:efficiency_coverage][:reason] %> The visible source is partial and cannot earn points or establish eligibility. Restricted entry details and totals are not disclosed.</p>
+    <% end %>
     <% gate = entry[:quality_gate] %>
     <% if gate && !gate[:complete] %>
       <% { missing_ids: 'Completed tickets missing from Quality', extra_ids: 'Unexpected Quality contributors', invalid_evidence_ids: 'Incomplete return evidence' }.each do |key, label| %>

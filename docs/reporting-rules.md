@@ -85,6 +85,22 @@ scheduling journal and work/progress journals in the ledger and CSV. Next-day,
 retrospective, cancelled, prior-owner and unverified external planning evidence
 do not qualify automatically. No ticket-specific overrides.
 
+V10HA Efficiency visibility safeguard: compare actual time-entry membership
+with the viewer's native TimeEntry.visible relation using the exact Periodic
+Efficiency paired expected ticket IDs (including unfinished expected work),
+developer user ID and inclusive spent_on reporting month. A visible subtotal
+or zero visible entries is not evidence of complete effort. SQL verifies
+existence of a coverage gap without fetching hidden IDs, hours, counts or
+details. If issue/CF57 coverage, time-project permission, source scope or actual
+time-entry visibility is incomplete, Efficiency actual and points are Pending;
+no eligibility breach or pass is inferred from a partial rate. Visible source
+hours may remain for diagnosis only and are explicitly labelled partial. The
+CSV records EfficiencyTimeCoverage and EfficiencyTimeCoverageReason; its
+OwnerHours column remains a visible-source subtotal, not a verified total when
+coverage is incomplete. Review & Resolve links to the non-waivable coverage
+diagnostic. No change to the published paired Efficiency formula, V01HA or
+ordinary Periodic reports, and no access grants.
+
 The remaining approved implementation rules and release gates are tracked in
 [V10HA implementation status](developer-award-v10ha-implementation.md).
 The first effective reporting month will be the first full calendar month after

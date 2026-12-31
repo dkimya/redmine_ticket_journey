@@ -66,7 +66,8 @@ class TicketJourneyDeveloperAwardReviewTest < ActiveSupport::TestCase
 
   test 'V10HA preview never substitutes legacy DTC or applies historical exclusions' do
     entry = TicketJourney::DeveloperAwardReview.build_v10ha_preview(@time, @returns, owner_id: '1',
-      first_day: @first, last_day: @last, scope_differences: {}, time_available: true, quality_complete: true)
+      first_day: @first, last_day: @last, scope_differences: {}, time_available: true, quality_complete: true,
+      efficiency_coverage: { status: 'Verified', reason: nil })
     assert_equal 'Ineligible', entry[:quality_gate][:check]
     assert_equal [2], entry[:quality_gate][:ids]
     assert_nil entry[:criteria]['age'][:actual]
@@ -79,7 +80,8 @@ class TicketJourneyDeveloperAwardReviewTest < ActiveSupport::TestCase
   end
 
   test 'V10HA QA acceptance is evidence specific and never waives the gate' do
-    args = { owner_id: '1', first_day: @first, last_day: @last, scope_differences: {}, time_available: true, quality_complete: true }
+    args = { owner_id: '1', first_day: @first, last_day: @last, scope_differences: {}, time_available: true, quality_complete: true,
+      efficiency_coverage: { status: 'Verified', reason: nil } }
     preview = ->(history) { TicketJourney::DeveloperAwardReview.build_v10ha_preview(@time, @returns, **args, history: history) }
     flag = preview.call([])[:pending_qa].first
     record = Struct.new(:id, :issue_id, :decision, :evidence_digest).new(1, 2, 'accept', flag[:evidence_digest])
@@ -89,6 +91,31 @@ class TicketJourneyDeveloperAwardReviewTest < ActiveSupport::TestCase
     assert_equal 50, reviewed[:criteria]['quality'][:actual]
     record.evidence_digest = '0' * 64
     assert_equal [2], preview.call([record])[:pending_qa].map { |item| item[:issue_id] }
+  end
+
+  test 'V10HA incomplete time visibility suppresses the partial rate, points, and eligibility decision' do
+    @time[:tickets][:sets] = { 'expected' => [@good], 'completed' => [@good] }
+    @time[:sets] = { 'efficiency_excluded' => [], 'owner_dtc_excluded' => [] }
+    @time[:metrics]['efficiency'] = { actual: 6.49, rows: [@good], delivered_weight: 5, actual_effort: 0.77 }
+    returns = TicketJourneyPerformanceReturns.summarize([@good])
+    args = { owner_id: '1', first_day: @first, last_day: @last, scope_differences: {}, time_available: true,
+      quality_complete: true, net_age: { actual: 8, complete: true, rows: [@good], ledger: [] } }
+    verified = TicketJourney::DeveloperAwardReview.build_v10ha_preview(@time, returns, **args,
+      efficiency_coverage: { status: 'Verified', reason: nil })
+    assert_equal 'Pass', verified[:eligibility]
+    assert_equal 20, verified[:criteria]['efficiency'][:points]
+    blocked = TicketJourney::DeveloperAwardReview.build_v10ha_preview(@time, returns, **args,
+      efficiency_coverage: { status: 'Incomplete', reason: 'Time-entry coverage not verified.' })
+    assert_equal 'Pending', blocked[:eligibility]
+    assert_nil blocked[:total]
+    assert_nil blocked[:criteria]['efficiency'][:actual]
+    assert_nil blocked[:criteria]['efficiency'][:points]
+    assert_nil blocked[:raw][:criteria]['efficiency'][:actual]
+    assert_equal 'Pending', blocked[:criteria]['efficiency'][:check]
+    assert_equal 6.49, blocked[:efficiency][:actual], 'retain the authorized visible source for diagnosis only'
+    assert_equal 'Time-entry coverage not verified.', blocked[:criteria]['efficiency'][:reason]
+    unverified = TicketJourney::DeveloperAwardReview.build_v10ha_preview(@time, returns, **args)
+    assert_nil unverified[:criteria]['efficiency'][:points]
   end
 
   private
