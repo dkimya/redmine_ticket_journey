@@ -565,7 +565,7 @@ class PerformanceDashboardTest < ActionController::TestCase
     actor = User.find(2)
     actor.update!(status: Principal::STATUS_ACTIVE)
     role = Role.create!(name: 'Performance review',
-      permissions: [:view_issues, :view_performance_time_level_2, :view_performance_ad_hoc])
+      permissions: [:view_issues, :view_performance_time_level_2, :view_performance_ad_hoc, :view_performance_live])
     member = Member.find_or_initialize_by(project: @project, user: actor)
     member.role_ids = [role.id]
     member.save!
@@ -606,7 +606,8 @@ class PerformanceDashboardTest < ActionController::TestCase
   test 'Ad-Hoc permission gates navigation and saved requests separately from tab access' do
     actor = User.find(2)
     actor.update!(status: Principal::STATUS_ACTIVE)
-    role = Role.create!(name: 'Time viewer', permissions: [:view_issues, :view_performance_time_level_1])
+    role = Role.create!(name: 'Time viewer',
+      permissions: [:view_issues, :view_performance_time_level_1, :view_performance_live, :view_performance_periodic])
     member = Member.find_or_initialize_by(project: @project, user: actor)
     member.role_ids = [role.id]
     member.save!
@@ -629,6 +630,29 @@ class PerformanceDashboardTest < ActionController::TestCase
     get :index, params: context.merge(ad_hoc: '1', tab: 'qa')
     assert_response :forbidden
     get :index, params: context.merge(ad_hoc: '1', rsd: '', metric: 'time_due_today')
+    assert_response :forbidden
+  end
+
+  test 'Performance section permissions block direct mode and QA drill-down links' do
+    actor = User.find(2)
+    actor.update!(status: Principal::STATUS_ACTIVE)
+    role = Role.create!(name: 'Periodic reviewer', permissions: %i[view_issues view_performance_periodic
+      view_performance_time_level_1 view_performance_qa_level_2])
+    member = Member.find_or_initialize_by(project: @project, user: actor)
+    member.role_ids = [role.id]
+    member.save!
+    @request.session[:user_id] = actor.id
+    context = { project_id: @project.identifier }
+
+    get :index, params: context
+    assert_redirected_to performance_dashboard_path(@project, dashboard_type: 'periodic')
+    get :index, params: context.merge(dashboard_type: 'periodic', tab: 'time')
+    assert_response :success
+    assert_select '.performance-type-tabs a', text: 'Live Dashboard', count: 0
+    assert_select '.performance-tabs a', text: 'QA / Testers', count: 0
+    get :index, params: context.merge(tab: 'time', metric: 'time_due_today')
+    assert_response :forbidden
+    get :index, params: context.merge(dashboard_type: 'periodic', tab: 'qa', qa_detail: 'tickets', calculate: '1')
     assert_response :forbidden
   end
 

@@ -1,6 +1,7 @@
 <div class="performance-navigation" data-report-refresh-navigation>
 <nav class="performance-type-tabs" aria-label="Dashboard type">
   <% [['live', 'Live Dashboard'], ['periodic', 'Periodic Report']].each do |key, label| %>
+    <% next unless performance_mode_visible?(key) %>
     <% context = performance_owner_params.merge(as_of: @date.iso8601) %>
     <% context[:tab] = @performance_tab unless @performance_tab == 'tickets' %>
     <% context[:tester_ids] = @qa_tester_ids if @performance_tab == 'qa' && @qa_tester_ids.present? %>

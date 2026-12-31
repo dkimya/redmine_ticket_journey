@@ -146,6 +146,11 @@ form remains the no-JavaScript fallback.
 
 ## Performance detail levels
 
+The section-access migration grants Live and Periodic to existing roles with
+Performance detail grants, and QA / Testers to roles with QA detail grants.
+Verify denied modes and QA tabs through saved links and drill-downs, plus
+navigation for roles with only Periodic or Ad-Hoc access.
+
 The Ad-Hoc permission migration grants **View Ad-Hoc Report** to Project
 Manager. Verify a saved Ad-Hoc drill-down returns 403 for a role without that
 grant, while Live and Periodic links still follow their existing permissions.
