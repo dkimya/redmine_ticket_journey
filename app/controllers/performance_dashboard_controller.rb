@@ -3,11 +3,12 @@ require 'digest'
 class PerformanceDashboardController < ApplicationController
   before_action :find_project
   before_action :authorize
-  before_action :authorize_ad_hoc, only: [:index, :qa_correction, :qa_reason_assignment]
+  before_action :authorize_performance_dashboard, only: [:index, :qa_correction, :qa_reason_assignment]
   menu_item :performance_dashboard
   helper :queries
   helper_method :performance_tab_visible?, :performance_section_visible?, :performance_detail_visible?
   helper_method :developer_award_allowed?, :developer_award_source_link?, :performance_ad_hoc_visible?
+  helper_method :performance_mode_visible?
 
   def developer_award_resolution
     return render_403 unless developer_award_allowed?(@project) && User.current.allowed_to?(:manage_developer_award_decisions, @project)
@@ -46,12 +47,10 @@ class PerformanceDashboardController < ApplicationController
   end
 
   def index
-    @ad_hoc = params[:ad_hoc] == '1'
-    @dashboard_type = params[:dashboard_type].presence || (@ad_hoc ? 'periodic' : 'live')
-    return render_404 unless %w[live periodic].include?(@dashboard_type)
     @performance_tab = params[:tab].presence || TicketJourney::PerformanceAccess::TABS.keys.find { |tab| performance_tab_visible?(tab) }
     return render_403 unless @performance_tab
     return render_404 unless TicketJourney::PerformanceAccess::TABS.key?(@performance_tab)
+    return render_403 unless performance_tab_visible?(@performance_tab)
     @performance_access_levels = performance_levels(@performance_tab)
     return render_403 if @performance_access_levels.empty?
 
@@ -503,8 +502,22 @@ class PerformanceDashboardController < ApplicationController
 
   private
 
-  def authorize_ad_hoc
-    render_403 if params[:ad_hoc] == '1' && !performance_ad_hoc_visible?
+  def authorize_performance_dashboard
+    @ad_hoc = params[:ad_hoc] == '1'
+    @dashboard_type = params[:dashboard_type].presence || (@ad_hoc ? 'periodic' : 'live')
+    return render_404 unless %w[live periodic].include?(@dashboard_type)
+
+    if action_name == 'index' && request.query_parameters.empty? && !@ad_hoc && !performance_mode_visible?('live')
+      return redirect_to performance_dashboard_path(@project, dashboard_type: 'periodic') if performance_mode_visible?('periodic')
+      return redirect_to performance_dashboard_path(@project, ad_hoc: '1') if performance_ad_hoc_visible?
+    end
+    return render_403 unless @ad_hoc ? performance_ad_hoc_visible? : performance_mode_visible?(@dashboard_type)
+    return render_403 if action_name != 'index' && !performance_tab_visible?('qa')
+  end
+
+  def performance_mode_visible?(mode, project = @project)
+    permission = { 'live' => :view_performance_live, 'periodic' => :view_performance_periodic }[mode]
+    permission && User.current.allowed_to?(permission, project)
   end
 
   def performance_ad_hoc_visible?
@@ -700,10 +713,6 @@ class PerformanceDashboardController < ApplicationController
   end
 
   def qa_filters
-    @ad_hoc = params[:ad_hoc] == '1'
-    @dashboard_type ||= params[:dashboard_type].presence || (@ad_hoc ? 'periodic' : 'live')
-    return unless %w[live periodic].include?(@dashboard_type)
-
     prepare_ad_hoc_report if @ad_hoc && !@ad_hoc_params
     @date ||= params[:as_of].present? ? Date.iso8601(params[:as_of]) : Date.current
     return if @date > Date.current
@@ -1574,6 +1583,7 @@ class PerformanceDashboardController < ApplicationController
   end
 
   def developer_award_source_link?(tab, metric)
+    return false unless performance_mode_visible?('periodic')
     return false unless performance_detail_visible?(metric, tab, 'periodic')
     !@award_scope_differences.key?(tab)
   end
@@ -1585,7 +1595,7 @@ class PerformanceDashboardController < ApplicationController
     @award_project_ids = performance_project_ids.pluck(:id).sort
     projects = performance_visible_project_scope.to_a
     @developer_award_source_ids = %w[tickets returns time].to_h do |tab|
-      [tab, performance_source_project_ids(projects, tab).sort]
+      [tab, performance_source_project_ids(projects.select { |project| performance_mode_visible?('periodic', project) }, tab).sort]
     end
     @award_scope_differences = @developer_award_source_ids.each_with_object({}) do |(tab, ids), differences|
       next if ids == @award_project_ids
@@ -1612,9 +1622,9 @@ class PerformanceDashboardController < ApplicationController
     # Use the same project population for summaries and drill-downs. A report
     # opened at the parent must not increase access to a child's data.
     ids = @performance_project_access_ids ||= begin
-      projects = scope
-      if params[:ad_hoc] == '1'
-        projects = scope.select { |project| User.current.allowed_to?(:view_performance_ad_hoc, project) }
+      projects = scope.select do |project|
+        mode_allowed = @ad_hoc ? User.current.allowed_to?(:view_performance_ad_hoc, project) : performance_mode_visible?(@dashboard_type, project)
+        mode_allowed && (@performance_tab != 'qa' || User.current.allowed_to?(:view_performance_qa, project))
       end
       performance_source_project_ids(projects, @performance_tab)
     end
@@ -1630,7 +1640,7 @@ class PerformanceDashboardController < ApplicationController
   end
 
   def performance_tab_visible?(tab)
-    performance_levels(tab).any?
+    (tab != 'qa' || User.current.allowed_to?(:view_performance_qa, @project)) && performance_levels(tab).any?
   end
 
   def performance_section_visible?(section)

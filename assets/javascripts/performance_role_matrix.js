@@ -37,6 +37,15 @@
   table.className = 'list';
   var caption = table.createCaption();
   caption.textContent = 'Performance Dashboard';
+  var dashboardAccess = document.createElement('div');
+  dashboardAccess.style.display = 'flex';
+  dashboardAccess.style.flexWrap = 'wrap';
+  ['live', 'periodic', 'qa'].forEach(function (section) {
+    var box = document.getElementById('role_permissions_view_performance_' + section);
+    var label = box && box.closest('label');
+    if (label) dashboardAccess.appendChild(label);
+  });
+  caption.appendChild(dashboardAccess);
   var heading = table.createTHead().insertRow();
   ['Performance Tab', 'Detail Level 1', 'Detail Level 2', 'Detail Level 3'].forEach(function (name) {
     var header = document.createElement('th');

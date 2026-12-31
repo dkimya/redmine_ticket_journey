@@ -10,6 +10,7 @@ class DeveloperAwardTest < ActionController::TestCase
     @actor = User.find(2)
     @actor.update!(status: Principal::STATUS_ACTIVE)
     @role = Role.create!(name: 'Award review', permissions: [:view_issues, :view_time_entries,
+      :view_performance_periodic,
       :view_performance_tickets_level_1, :view_performance_tickets_level_2, :view_performance_tickets_level_3,
       :view_performance_returns_level_1, :view_performance_returns_level_2, :view_performance_returns_level_3,
       :view_performance_time_level_1, :view_performance_time_level_2, :view_performance_time_level_3])
