@@ -30,6 +30,33 @@ separate Live optimization is documented above.
 The optimized path falls back to the full scan for overridden native field
 readers. See [deployment and parity checks](deployment.md).
 
+## Developer of the Month V10HA acceptance preview (approved handover, 31 Dec 2026)
+
+Hadi approved all DOM-01–DOM-12 decisions in the V01HA implementation
+handover for the V10HA award. Only the first implementation stage is available
+locally: select **V10HA (acceptance preview)** in the confidential award report.
+It is read-only, uses fixed 40/30/20/10 weights, Delivery target 100% and minimum
+93%, Quality target 100% and minimum 60%, Efficiency target 1.50 and minimum
+1.00 CW/h, and the Age target/limit of 10/20 days. No additional workload or
+overall minimum is applied. Legacy settings, decisions and default V01HA report
+behavior are preserved. The independent non-waivable Quality eligibility gate
+counts distinct Expected Done tickets with at least four qualifying return
+incidents through RED, including prior months. Verified breaches fail even
+when another score is unavailable; zero requires verified cohort coverage.
+The preview shows raw Quality and existing legacy repeat alerts (true same-gate
+streak is not implemented). It cannot write review decisions or use legacy
+exclusions as factual corrections. Periodic Efficiency uses the published paired
+rate; access gaps and missing/invalid denominators remain pending. Delivery uses
+a provisional reconstructed Periodic baseline. Net Ticket Age is explicitly
+Pending: completed-only Last Owner DTC is not substituted. No final score,
+rank, provisional leader or official winner is claimed in the preview.
+
+The remaining approved implementation rules and release gates are tracked in
+[V10HA implementation status](developer-award-v10ha-implementation.md).
+The first effective reporting month will be the first full calendar month after
+acceptance testing; it must be recorded in a versioned policy before activation.
+No official decision is saved by this preview.
+
 ## Developer of the Month (V01HA, provisional)
 
 This native Performance report is separate from regular Live, Periodic and
@@ -659,7 +686,7 @@ A single Export dropdown in the page header offers Ticket Journey CSV (journey d
 - Open groups partition the total: Not Overdue (including missing due dates), overdue started, overdue untouched. Due date equal to report date is not overdue. Due Soon covers today through +2 calendar days. Hadi-confirmed rule: Started means the ticket is In Progress at the report date or recorded status history establishes it was In Progress on/before that date (including a transition out of In Progress). Not Touched is the absence of that evidence. Later stages, comments and logged time do not substitute for In Progress. Future starts do not affect earlier reports; earlier starts before reassignment still count. Stopped is a secondary count of open Pending tickets only at the report date, with its own drill-down under Total Open Tickets. It overlaps the existing three groups and adds no extra tickets or weight.
 - Section 2 excludes Archived and Ongoing tickets based on reconstructed status at the report date from both delivery ratios, monthly contributors and corresponding drill-downs. Section 1 still includes open Ongoing tickets. Due population has current due date on/before report date, including older backlog, after these exclusions. Done numerator is the subset in Done / Closed at report date. Archived/reopened work does not qualify. Each ticket counts once; no due date excludes tickets from both ratios. Zero denominators show N/A.
 - Monthly averages now use the same three completed calendar months before the selected report date’s month: e.g. 15 October 2026 means 1 July–30 September 2026. Count distinct tickets still Done / Closed at the report date whose latest recorded completion is within that inclusive window; ownership is still at the report date. Divide ticket count and current usable complexity weight by 3, including zero-delivery months. Account creation, ticket Start dates, and former manual Day 0 settings do not affect the window. Missing completion dates exclude tickets with a note. Existing Archived/Ongoing/reopened exclusions and current field visibility remain. Combined monthly actuals are per-owner means: three-month combined totals ÷ 3 ÷ number of distinct selected owners, including owners with zero deliveries. Monthly targets are arithmetic means of all selected owners’ current usable targets. A missing/hidden/invalid/nonpositive target for any owner makes only that metric’s target/deviation unavailable; never average a subset silently. Contributor lists retain every qualifying ticket. Implemented on user approval; server verification pending.
-- Targets use selected numeric User custom fields and current positive finite values. Non-admins see only public fields. No fields or target values are created automatically. Hadi confirmed a single shared Delivery Target, default 90%, with no Extra Tasks adjustment. The plugin setting Delivery Target (%) accepts finite numbers from 0 through 100 (browser and server validation) and applies to both Done Tickets / Due Tickets and Done Weight / Due Weight. Existing settings without the key use 90%; invalid legacy values fall back to 90% when read. The current setting also applies to past report dates; actual ratios are unchanged. Multiple-owner monthly targets use per-owner arithmetic means; tolerance-based pass/fail remains deferred. Below-target monthly deviation is red; at/above target is green.
+- Targets use selected numeric User custom fields and current positive finite values. Non-admins see only public fields. No fields or target values are created automatically. Hadi originally confirmed a shared 90% Delivery target; the 31 December handover supersedes its default with a 93% Live Delivery Minimum Threshold, with no Extra Tasks adjustment. The existing plugin setting (`performance_delivery_target`) accepts finite numbers from 0 through 100 (browser and server validation) and applies to both Done Tickets / Due Tickets and Done Weight / Due Weight. Missing/invalid values fall back to 93%; explicit stored values remain unchanged until an authorized settings update. The current setting also applies to past report dates; actual ratios are unchanged. Multiple-owner monthly targets use per-owner arithmetic means; tolerance-based pass/fail remains deferred. Below-target monthly deviation is red; at/above target is green.
 - Missing/hidden/nonpositive/nonfinite weights contribute no weight and are reported in notes. Monthly target fields and web behavior require setup/verification; see [setup](performance-setup.md) and [Hadi questions](performance-hadi-questions.md).
 
 Performance drill-downs reuse the exact calculation sets for open groups, Due Soon, data-quality counts, due/done populations and monthly contributors. They run under the existing Performance permission and current issue/field visibility. Owner/date and back/pagination links retain the report context; 100 rows per page with whole-set totals. Status/owner are historical, subject/tracker/due date/weight current. Requests recalculate data, so intervening edits or permission changes can change the set. Missing weights are displayed as unavailable, never exposed from hidden fields. Implemented locally; drill-down web verification pending.

@@ -1,5 +1,17 @@
 # Known issues and evidence
 
+- V10HA handover approved 31 December 2026. First implementation stage exists
+  locally as a read-only policy preview, with fixed new scoring thresholds,
+  non-waivable Quality four-return gate, scoped coverage handling, preview CSV
+  evidence and legacy policy isolation. Live Delivery defaults to 93% and is
+  labeled Minimum Threshold; explicit settings require verification/update on
+  the host. Net Ticket Age census/reconstruction, real same-gate streak, factual
+  correction and policy-specific review, approved baseline and official proposal/
+  approval remain unimplemented. V10HA Age/total/rank and selection remain
+  unavailable. No deployment/activation has occurred. 25 JavaScript tests pass;
+  new Ruby tests and full host acceptance are not run here (no Ruby/test Redmine).
+  See [implementation register](developer-award-v10ha-implementation.md).
+
 - Live candidate/discovery improvement implemented locally 26 December 2026,
   enabled by default with optional rollback. It narrows discovery, bounds the
   historical candidate population to the existing owner-change audit window,

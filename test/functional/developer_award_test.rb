@@ -88,6 +88,21 @@ class DeveloperAwardTest < ActionController::TestCase
     assert_response :forbidden
   end
 
+  test 'V10HA preview uses fixed policy and cannot submit a review decision' do
+    @role.update!(permissions: @role.permissions | [:view_developer_of_the_month, :manage_developer_award_decisions])
+    Issue.expects(:visible).never
+    get :developer_award, params: { project_id: @project.identifier, policy: 'V10HA' }
+    assert_response :success
+    assert_select '.periodic-provisional', text: /V10HA acceptance preview/
+    assert_select 'select[name=policy] option[selected][value=V10HA]'
+    assert_equal 93, @controller.instance_variable_get(:@award_config)['award_delivery_limit']
+    assert_not @controller.instance_variable_get(:@award_can_manage)
+    assert_no_difference 'TicketJourneyAwardDecision.count' do
+      post :developer_award_resolution, params: { project_id: @project.identifier, month: '2020-01', policy: 'V10HA', owner_ids: [@actor.id] }
+      assert_response :forbidden
+    end
+  end
+
   test 'award needs no separate child grant when all source levels match' do
     child = Project.create!(name: 'Shared source child', identifier: 'shared-source-award-child', parent: @project)
     child.enabled_module_names |= ['ticket_journey']

@@ -12,6 +12,7 @@ class PerformanceDashboardController < ApplicationController
 
   def developer_award_resolution
     return render_403 unless developer_award_allowed?(@project) && User.current.allowed_to?(:manage_developer_award_decisions, @project)
+    return render_403 if params[:policy] == 'V10HA'
     return render_404 if request.format.csv? || Array(params[:owner_ids]).empty?
     @award_decision_request = true
     developer_award
@@ -31,8 +32,11 @@ class PerformanceDashboardController < ApplicationController
     return render_error(message: 'Choose a completed calendar month.', status: 422) if @period_end >= Date.current
     @date = @period_end
     @award_month = month
-    @award_can_manage = User.current.allowed_to?(:manage_developer_award_decisions, @project)
-    @award_config = TicketJourney::DeveloperAward.config(performance_access_settings)
+    @award_policy = params[:policy].presence || 'V01HA'
+    return render_404 unless %w[V01HA V10HA].include?(@award_policy)
+    @award_v10ha_preview = @award_policy == 'V10HA'
+    @award_can_manage = !@award_v10ha_preview && User.current.allowed_to?(:manage_developer_award_decisions, @project)
+    @award_config = @award_v10ha_preview ? TicketJourney::DeveloperAward.v10ha_config : TicketJourney::DeveloperAward.config(performance_access_settings)
     return render_error(message: 'Developer of the Month settings are invalid. Contact an administrator.', status: 422) unless TicketJourney::DeveloperAward.valid_config?(@award_config)
     requested = Array(params[:owner_ids]).map(&:to_s).reject(&:blank?).uniq
     return render_404 unless requested.all? { |id| id.match?(/\A[1-9]\d*\z/) }
@@ -1220,28 +1224,52 @@ class PerformanceDashboardController < ApplicationController
     @award_retrieved_at = Time.current
     # Only expose history for currently visible, scoped ticket rows and the
     # explicit roster/month. No decisions from another report root are reused.
-    history = TicketJourneyAwardDecision.where(project_id: @project.id, month: @period_start,
+    history = @award_v10ha_preview ? {} : TicketJourneyAwardDecision.where(project_id: @project.id, month: @period_start,
       owner_id: @selected_owners.map(&:id), issue_id: rows.map { |row| row[:id] }.uniq).order(:id).to_a.group_by(&:owner_id)
+    quality_complete = @award_v10ha_preview && v10ha_quality_scope_complete?
     @award_entries = @selected_owners.map do |owner|
       id = owner.id.to_s
       time = TicketJourneyPeriodicTime.owner_report(rows, id, @period_start, @period_end, @calendar, @settings,
         time_daily_hours(id), total_available: @periodic_time_available, any_time_available: @periodic_time_any_available,
         comparison_range: [@period_start, @period_end])
       returns = TicketJourneyPeriodicReturns.calculate(time[:tickets], @period_start, @period_end)[:expected]
-      TicketJourney::DeveloperAwardReview.build(time, returns, owner_id: id, first_day: @period_start,
-        last_day: @period_end, config: @award_config, history: history.fetch(owner.id, []),
-        scope_differences: @award_scope_differences, time_available: @periodic_time_available).merge(owner: owner)
+      entry = if @award_v10ha_preview
+        TicketJourney::DeveloperAwardReview.build_v10ha_preview(time, returns, owner_id: id, first_day: @period_start,
+          last_day: @period_end, scope_differences: @award_scope_differences, time_available: @periodic_time_available,
+          quality_complete: quality_complete)
+      else
+        TicketJourney::DeveloperAwardReview.build(time, returns, owner_id: id, first_day: @period_start,
+          last_day: @period_end, config: @award_config, history: history.fetch(owner.id, []),
+          scope_differences: @award_scope_differences, time_available: @periodic_time_available)
+      end
+      entry.merge(owner: owner)
     end
     return save_developer_award_decision if @award_decision_request
     @award_entries = TicketJourney::DeveloperAward.rank(@award_entries)
     @award_leader = TicketJourney::DeveloperAward.leader(@award_entries)
-    if @award_scope_differences.any?
+    if @award_v10ha_preview
+      @award_leader = { message: 'V10HA acceptance preview only; historical age and official approval are not available.' }
+    elsif @award_scope_differences.any?
       @award_leader = { message: 'Selection pending: award and source-report project scopes must be reconciled.' }
     elsif @award_entries.any? { |entry| entry[:pending_escalation] }
       @award_leader = { message: 'Selection pending: resolve outstanding award QA escalations.' }
     end
     return render_developer_award_csv if request.format.csv?
     render :developer_award
+  end
+
+  # Do not certify zero four-return tickets for viewers with restricted Issue
+  # visibility or where the Ticket Owner field is not visible in the source scope.
+  def v10ha_quality_scope_complete?
+    return false if @award_scope_differences.key?('returns')
+    field = IssueCustomField.find_by(id: 57)
+    return false unless field
+    Project.where(id: @award_project_ids).all? do |project|
+      full_visibility = User.current.admin? || User.current.roles_for_project(project).any? do |role|
+        role.allowed_to?(:view_issues) && role.issues_visibility == 'all'
+      end
+      field.visible_by?(project, User.current) && full_visibility
+    end
   end
 
   def save_developer_award_decision
@@ -1286,7 +1314,7 @@ class PerformanceDashboardController < ApplicationController
     headings += %w[PeriodicTicketsProjectIDs PeriodicReturnsProjectIDs PeriodicTimeProjectIDs ScopeStatus]
     headings += %w[RawScore RawEligibility RawExpectedCW RawCompletedCW RawFirstPass RawEligibleDelivered RawExpectedIDs RawCompletedIDs RawQualityIDs]
     headings += TicketJourney::DeveloperAward::CRITERIA.keys.flat_map { |key| %w[actual points check reason].map { |field| "raw_#{key}_#{field}" } }
-    headings += %w[AdjustedQualityIDs DeliveryExcludedIDs QualityExcludedIDs EfficiencyExcludedIDs AgeExcludedIDs PendingQAIDs ReviewItems DecisionHistory]
+    headings += %w[AdjustedQualityIDs DeliveryExcludedIDs QualityExcludedIDs EfficiencyExcludedIDs AgeExcludedIDs PendingQAIDs ReviewItems DecisionHistory Policy QualityReturnGate QualityFourReturnCount QualityFourReturnIDs QualityReturnCoverage]
     csv = CSV.generate do |out|
       out << headings
       @award_entries.each do |entry|
@@ -1295,7 +1323,7 @@ class PerformanceDashboardController < ApplicationController
         name = "'#{name}" if name.match?(/\A[\s]*[=+\-@]|\A[\t\r\n]/)
         values = [@award_month, @award_retrieved_at.iso8601, @award_project_ids.join(' '), entry[:owner].id, name, entry[:rank], entry[:eligibility], entry[:total], entry[:expected][:weight], entry[:completed][:weight], entry[:returns][:sets]['returns_0'].size, entry[:returns][:population], entry[:efficiency][:delivered_weight], entry[:efficiency][:actual_effort], entry[:age][:rows].size]
         values += entry[:criteria].values.flat_map { |item| item.values_at(:actual, :target, :limit, :weight, :normalized, :points, :check, :reason) }
-        values += [@award_config['award_minimum_tickets'], @award_config['award_minimum_score'], entry[:evidence]['delivery'].map { |row| row[:id] }.join(' '), entry[:completed_ids].join(' '), entry[:first_pass_ids].join(' '), entry[:evidence]['efficiency'].map { |row| row[:id] }.join(' '), entry[:evidence]['age'].map { |row| row[:id] }.join(' '), entry[:flags].map { |row| row[:id] }.join(' '), entry[:escalated].map { |row| row[:id] }.join(' '), 'Provisional - reconstructed baseline, award-only decisions']
+        values += [@award_config['award_minimum_tickets'], @award_config['award_minimum_score'], entry[:evidence]['delivery'].map { |row| row[:id] }.join(' '), entry[:completed_ids].join(' '), entry[:first_pass_ids].join(' '), entry[:evidence]['efficiency'].map { |row| row[:id] }.join(' '), entry[:evidence]['age'].map { |row| row[:id] }.join(' '), entry[:flags].map { |row| row[:id] }.join(' '), entry[:escalated].map { |row| row[:id] }.join(' '), @award_v10ha_preview ? 'V10HA acceptance preview - no official result' : 'Provisional - reconstructed baseline, award-only decisions']
         values += %w[tickets returns time].map { |tab| @developer_award_source_ids.fetch(tab).join(' ') }
         values << (@award_scope_differences.empty? ? 'Matched' : 'Pending - source project scopes differ')
         raw = entry[:raw]
@@ -1307,6 +1335,8 @@ class PerformanceDashboardController < ApplicationController
         values << entry[:pending_qa].map { |item| item[:issue_id] }.join(' ')
         values << entry[:review_items].map { |item| "##{item[:issue_id]} #{item[:criterion]} #{item[:severity]}: #{item[:reason]} (#{item[:applied] ? item[:decision].decision : 'unresolved'})" }.join("\n")
         values << entry[:decision_history].map { |record| "#{record.created_at.iso8601} user ##{record.user_id} issue ##{record.issue_id} #{record.criterion} #{record.decision}: #{record.reason}" }.join("\n")
+        gate = entry[:quality_gate]
+        values += [@award_policy, gate&.fetch(:check), gate&.fetch(:count), gate&.fetch(:ids)&.join(' '), gate && (gate[:complete] ? 'Verified' : 'Incomplete')]
         out << values.map do |value|
           if value.is_a?(Rational)
             value.to_f

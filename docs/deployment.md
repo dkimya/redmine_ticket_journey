@@ -83,6 +83,25 @@ The audit logs hashes and counts only, not report data.
 
 ## Developer of the Month report
 
+The approved V10HA policy is available only as a **read-only acceptance preview**
+in the Policy selector; V01HA remains the default. See [implementation register](developer-award-v10ha-implementation.md)
+for the completed first stage and outstanding historical Age, review, baseline,
+and official approval work. Do not activate or describe this preview as an
+official award. No additional migration or permission is introduced by this
+stage. Publish the updated `developer_award_apply.js` and verify Apply preserves
+the policy selection and CSV matches the same preview. Verify that direct preview
+decision POSTs are rejected; legacy decision behavior remains separate.
+
+For the approved Live Delivery presentation, check Administration → Plugins →
+PMO Dashboard → Configure → Delivery Minimum Threshold (%). Missing settings
+use 93%; an explicit stored value (including an old 90%) is retained and must
+be set to 93% by an authorized administrator for acceptance. Verify both Live
+Delivery ratios and the associated trend label. Do not change other targets or
+Periodic calculations. Test the four-return gate with complete and restricted
+coverage; confirm no scores/rank/leader are produced while Net Ticket Age is
+unavailable. The first official effective month must be explicitly versioned
+after the full acceptance suite has passed.
+
 Deploy the plugin and restart Redmine using the standard procedure below. This
 feature requires the award decision migration (003) and assigns no role permissions. The report is linked
 only from the permission-controlled Performance dashboard navigation, not from a

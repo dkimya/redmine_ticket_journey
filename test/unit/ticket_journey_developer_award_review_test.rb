@@ -64,6 +64,20 @@ class TicketJourneyDeveloperAwardReviewTest < ActiveSupport::TestCase
     assert_nil entry[:criteria]['age'][:actual]
   end
 
+  test 'V10HA preview never substitutes legacy DTC or applies historical exclusions' do
+    entry = TicketJourney::DeveloperAwardReview.build_v10ha_preview(@time, @returns, owner_id: '1',
+      first_day: @first, last_day: @last, scope_differences: {}, time_available: true, quality_complete: true)
+    assert_equal 'Ineligible', entry[:quality_gate][:check]
+    assert_equal [2], entry[:quality_gate][:ids]
+    assert_nil entry[:criteria]['age'][:actual]
+    assert_equal 'Pending', entry[:criteria]['age'][:check]
+    assert_nil entry[:total]
+    assert_equal 'Ineligible', entry[:eligibility]
+    assert_empty entry[:decision_history]
+    assert_empty entry[:exclusions]
+    assert entry[:review_items].none? { |item| item[:actionable] }
+  end
+
   private
 
   def decision(id, criterion, issue_id, action = 'exclude')

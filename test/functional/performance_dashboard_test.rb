@@ -812,13 +812,13 @@ class PerformanceDashboardTest < ActionController::TestCase
     assert_select '.performance-card', count: 4
     assert_select '.performance-card-0 .performance-secondary', text: /Stopped:/
     assert_select '.performance-card-0 a[href*="metric=stopped"]', count: 1
-    assert_select '.performance-ratios .performance-metric p', text: /Target: 90%/, count: 2
+    assert_select '.performance-ratios .performance-metric p', text: /Minimum Threshold: 93%/, count: 2
     assert_select '.performance-unavailable', text: /Average: 0/, count: 2
     assert_select '.performance-monthly p', text: /Last 3 completed months:/, count: 2
     Setting.plugin_redmine_ticket_journey = { 'performance_delivery_target' => '92.5' }
     get :index, params: { project_id: @project.identifier, owner_id: '1' }
     assert_response :success
-    assert_select '.performance-ratios .performance-metric p', text: /Target: 92.5%/, count: 2
+    assert_select '.performance-ratios .performance-metric p', text: /Minimum Threshold: 92.5%/, count: 2
   end
 
   test 'new and on hold are absent from dashboard open totals and matching drill downs' do

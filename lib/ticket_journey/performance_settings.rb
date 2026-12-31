@@ -1,6 +1,6 @@
 module TicketJourney
   module PerformanceSettings
-    DEFAULT_DELIVERY_TARGET = 90.0
+    DEFAULT_DELIVERY_TARGET = 93.0
     PERIODIC_DEFAULTS = {
       'performance_periodic_dtc_target' => 7.0,
       'performance_periodic_priority_dtc_target' => 3.0,
@@ -107,7 +107,7 @@ module TicketJourney
       # must supply a finite numeric percentage, including valid zero and 100.
       return unless config.key?('performance_delivery_target')
       unless TicketJourney::PerformanceSettings.parse_target(raw)
-        errors.add(:base, 'Delivery Target (%) must be a number between 0 and 100.')
+        errors.add(:base, 'Delivery Minimum Threshold (%) must be a number between 0 and 100.')
       end
     end
   end

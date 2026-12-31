@@ -13,6 +13,33 @@ module TicketJourney
       %i[weight target limit].each { |field| defaults["award_#{key}_#{field}"] = criterion.fetch(field).to_s }
     end.merge('award_minimum_tickets' => '0', 'award_minimum_score' => '0').freeze
 
+    # Hadi's approved implementation handover (V01HA, 31 Dec 2026) specifies
+    # V10HA award rules. Do not replace legacy settings or activate this policy
+    # for an official month until acceptance and baseline/approval support exist.
+    V10HA_DEFAULTS = DEFAULTS.merge('award_delivery_target' => '100',
+      'award_delivery_limit' => '93', 'award_quality_target' => '100',
+      'award_quality_limit' => '60').freeze
+
+    def self.v10ha_config
+      V10HA_DEFAULTS.transform_values { |value| number(value) }
+    end
+
+    # A known qualifying failure is sufficient; zero requires complete coverage.
+    # Count distinct issue IDs, not incidents. Accept/exclude review decisions
+    # must never be passed to this raw eligibility check.
+    def self.v10ha_quality_gate(rows, complete:)
+      failures = rows.select { |row| row[:return_count].is_a?(Integer) && row[:return_count] >= 4 &&
+        row[:events].is_a?(Array) && row[:events].size >= 4 }
+        .map { |row| row[:id] }.uniq.sort
+      verified = complete && rows.all? do |row|
+        row[:return_count].is_a?(Integer) && row[:return_count] >= 0 &&
+          row[:events].is_a?(Array) && row[:events].size == row[:return_count]
+      end
+      { check: failures.any? ? 'Ineligible' : (verified ? 'Pass' : 'Pending'),
+        count: verified || failures.any? ? failures.size : nil, ids: failures,
+        complete: verified }
+    end
+
     def self.number(value)
       # Exact decimal arithmetic for the scoring and redline comparisons.
       return value if value.is_a?(Rational)
@@ -38,7 +65,7 @@ module TicketJourney
       n / d if n && d && n >= 0 && d.positive?
     end
 
-    def self.score(actuals, config, delivered_count:, unavailable: {})
+    def self.score(actuals, config, delivered_count:, unavailable: {}, quality_gate: nil)
       criteria = CRITERIA.to_h do |key, definition|
         actual = number(actuals[key])
         # Invalid values never become healthy zeroes.
@@ -55,6 +82,15 @@ module TicketJourney
                 elsif key == 'age' ? actual <= limit : actual >= limit then 'Pass'
                 else 'Ineligible'
                 end
+        if key == 'quality' && quality_gate
+          check = if check == 'Ineligible' || quality_gate[:check] == 'Ineligible'
+            'Ineligible'
+          elsif check == 'Pending' || quality_gate[:check] == 'Pending'
+            'Pending'
+          else
+            'Pass'
+          end
+        end
         [key, definition.merge(actual: actual, target: target, limit: limit, weight: weight,
           normalized: normalized, points: normalized && normalized * weight / 100, check: check, reason: unavailable[key])]
       end
@@ -64,12 +100,13 @@ module TicketJourney
       below_score = total && total < config['award_minimum_score']
       eligibility = if below_score || criteria.values.any? { |item| item[:check] == 'Ineligible' }
         'Ineligible'
-      elsif total.nil? || low_volume
+      elsif total.nil? || low_volume || criteria.values.any? { |item| item[:check] == 'Pending' }
         'Pending'
       else
         'Pass'
       end
-      { criteria: criteria, total: total, eligibility: eligibility, low_volume: low_volume, below_score: below_score }
+      { criteria: criteria, total: total, eligibility: eligibility, low_volume: low_volume, below_score: below_score,
+        quality_gate: quality_gate }
     end
 
     def self.rank(entries)

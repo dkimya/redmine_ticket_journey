@@ -7,6 +7,7 @@
     var apply = page.querySelector('[data-developer-award-url]');
     var month = page.querySelector('[data-developer-award-month]');
     var roster = page.querySelector('[data-developer-award-roster]');
+    var policy = page.querySelector('[data-developer-award-policy]');
     var status = page.querySelector('[data-report-refresh-status]');
     var error = page.querySelector('[data-developer-award-error]');
     if (!apply || !month || !roster || !status || !error || apply.dataset.awardEnhanced) return;
@@ -49,6 +50,7 @@
       }
       var url = new URL(apply.dataset.developerAwardUrl, window.location.href);
       url.searchParams.set('month', value);
+      if (policy) url.searchParams.set('policy', policy.value);
       url.searchParams.delete('owner_ids[]');
       owners.forEach(function (id) { url.searchParams.append('owner_ids[]', id); });
       navigating = true;

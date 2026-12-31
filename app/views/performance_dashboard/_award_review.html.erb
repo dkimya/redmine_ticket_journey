@@ -2,8 +2,12 @@
 <% history = entry[:decision_history] %>
 <section id="award-review-<%= entry[:owner].id %>" class="developer-award-review">
   <h4>Review &amp; Resolve</h4>
-  <p>Correct missing data on the linked ticket and Apply again. An authorized reviewer can instead exclude a problematic item from its affected award criterion only, accept a QA flag without removing it from Quality, or reopen a decision. A reason is required. Existing Performance calculations are never changed.</p>
-  <% unless @award_can_manage %><p class="periodic-provisional">Read-only review: an administrator must grant Manage Developer of the Month review decisions to authorized reviewers.</p><% end %>
+  <% if @award_v10ha_preview %>
+    <p>Read-only acceptance preview. Legacy exclusions and review decisions are not applied. The four-return eligibility check cannot be waived; factual correction and approval support will follow.</p>
+  <% else %>
+    <p>Correct missing data on the linked ticket and Apply again. An authorized reviewer can instead exclude a problematic item from its affected award criterion only, accept a QA flag without removing it from Quality, or reopen a decision. A reason is required. Existing Performance calculations are never changed.</p>
+    <% unless @award_can_manage %><p class="periodic-provisional">Read-only review: an administrator must grant Manage Developer of the Month review decisions to authorized reviewers.</p><% end %>
+  <% end %>
   <% if entry[:criteria].values.any? { |criterion| criterion[:check] == 'Pending' } %>
     <ul>
       <% entry[:criteria].each_value do |criterion| %>
@@ -48,6 +52,8 @@
                   <%= text_area_tag :reason, '', id: "#{key}-reason", rows: 2, maxlength: 1000, required: true %>
                   <%= submit_tag 'Save decision & recalculate', name: nil %>
                 <% end %>
+              <% elsif @award_v10ha_preview %>
+                Acceptance preview only.
               <% elsif !item[:actionable] %>
                 Resolve access/coverage restrictions before recording a decision.
               <% else %>

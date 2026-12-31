@@ -4,7 +4,7 @@ const vm = require('node:vm');
 const test = require('node:test');
 const source = fs.readFileSync(require('node:path').join(__dirname, '../../assets/javascripts/developer_award_apply.js'), 'utf8');
 
-function enhance({ value = '2026-11', ids = ['12', '34'], withForm = true } = {}) {
+function enhance({ value = '2026-11', ids = ['12', '34'], withForm = true, policy = 'V01HA' } = {}) {
   const handlers = {}, formHandlers = {}, pageHandlers = {}, navigations = [];
   const path = '/redmine/projects/example/performance/developer_of_the_month';
   const month = { value, getAttribute: () => '2026-11', focus() { this.focused = true; } };
@@ -17,7 +17,7 @@ function enhance({ value = '2026-11', ids = ['12', '34'], withForm = true } = {}
   const error = { textContent: '', hidden: true };
   const trigger = { focus() { this.focused = true; } };
   const controls = { '[data-developer-award-url]': button, '[data-developer-award-month]': month,
-    '[data-developer-award-roster]': roster, '[data-report-refresh-status]': status,
+    '[data-developer-award-roster]': roster, '[data-developer-award-policy]': { value: policy }, '[data-report-refresh-status]': status,
     '[data-developer-award-error]': error, '#owner_id-trigger': trigger };
   vm.runInNewContext(source, { URL, Array, document: { readyState: 'complete', querySelector: () => ({ querySelector: key => controls[key] }) },
     window: { location: { href: 'https://redmine.example.test' + path, assign: url => navigations.push(url) },
@@ -54,6 +54,12 @@ test('a valid keyboard form submit uses the same URL construction', () => {
   const page = enhance();
   assert.equal(page.submit().defaultPrevented, true);
   assert.deepEqual(new URL(page.navigations[0]).searchParams.getAll('owner_ids[]'), ['12', '34']);
+});
+
+test('V10HA preview selection survives enhanced Apply', () => {
+  const page = enhance({ policy: 'V10HA' });
+  page.click();
+  assert.equal(new URL(page.navigations[0]).searchParams.get('policy'), 'V10HA');
 });
 
 test('invalid and future month values produce visible validation instead of silent failure', () => {

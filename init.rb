@@ -40,7 +40,7 @@ Redmine::Plugin.register :redmine_ticket_journey do
   author_url  ''
 
   requires_redmine version_or_higher: '6.0.0'
-  settings default: { 'performance_count_field_id' => '', 'performance_weight_field_id' => '', 'performance_delivery_target' => '90',
+  settings default: { 'performance_count_field_id' => '', 'performance_weight_field_id' => '', 'performance_delivery_target' => '93',
                       'performance_working_weekdays' => %w[1 2 3 4 5], 'performance_hours_per_day' => '8',
                       'performance_holidays' => '', 'performance_weekly_hours_field_id' => '',
                       'performance_estimate_allowance' => '10', 'performance_sv_warning' => '10',

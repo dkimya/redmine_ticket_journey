@@ -1,24 +1,24 @@
 <div class="performance-return-trend performance-delivery-trend">
-  <h4>Delivery ratio trend — last <%= points.size %> completed months <%= performance_tip('Each point uses the current Ticket Owner and reconstructs ticket status at that month-end. Includes all tickets with a current due date on or before that date; Done / Closed is the numerator. Archived and Ongoing are excluded. Current due dates and visible current complexity weights are used, so later edits can change historical results. Combined ratios use summed counts or weights, not averages of employee percentages. This is cumulative delivery, not output during that month. The target is the current configured delivery target.') %></h4>
+  <h4>Delivery ratio trend — last <%= points.size %> completed months <%= performance_tip('Each point uses the current Ticket Owner and reconstructs ticket status at that month-end. Includes all tickets with a current due date on or before that date; Done / Closed is the numerator. Archived and Ongoing are excluded. Current due dates and visible current complexity weights are used, so later edits can change historical results. Combined ratios use summed counts or weights, not averages of employee percentages. This is cumulative delivery, not output during that month. The line is the current configured Delivery minimum threshold.') %></h4>
   <p>Month-end snapshots · Same selected owners · Cards above show <%= format_date(@date) %></p>
   <ul class="performance-trend-legend">
     <li><span class="performance-trend-swatch"></span>Done Tickets / All Tickets Due</li>
     <li><span class="performance-trend-swatch performance-trend-adjusted"></span>Done Weight / All Weight Due</li>
-    <li><span class="performance-trend-swatch performance-trend-target-swatch"></span>Target: <%= performance_number(@delivery_target) %>%</li>
+    <li><span class="performance-trend-swatch performance-trend-target-swatch"></span>Minimum Threshold: <%= performance_number(@delivery_target) %>%</li>
   </ul>
   <% keys = [:count_ratio, :weight_ratio]; geometry = performance_return_trend_geometry(points, keys: keys, maximum: 100.0) %>
   <div class="autoscroll">
     <svg class="performance-trend-chart" viewBox="0 0 860 285" role="img" aria-labelledby="delivery-trend-title delivery-trend-description">
       <title id="delivery-trend-title">Delivery ratios at the last five month ends</title>
       <%= performance_y_axis_title('Delivery (%)') %>
-      <desc id="delivery-trend-description">Ticket and complexity-weight delivery percentages with the configured target. Missing points are not joined. Exact numerators and denominators are available in the table below.</desc>
+      <desc id="delivery-trend-description">Ticket and complexity-weight delivery percentages with the configured minimum threshold. Missing points are not joined. Exact numerators and denominators are available in the table below.</desc>
       <% 0.upto(4) do |index| %>
         <% y = 235 - index * 50 %>
         <line class="performance-trend-grid" x1="90" x2="770" y1="<%= y %>" y2="<%= y %>" />
         <text x="78" y="<%= y + 5 %>" text-anchor="end"><%= index * 25 %>%</text>
       <% end %>
       <% target_y = 235 - @delivery_target * 2 %>
-      <line class="performance-trend-target-line" x1="90" x2="770" y1="<%= target_y %>" y2="<%= target_y %>"><title>Configured target: <%= performance_number(@delivery_target) %>%</title></line>
+      <line class="performance-trend-target-line" x1="90" x2="770" y1="<%= target_y %>" y2="<%= target_y %>"><title>Minimum threshold: <%= performance_number(@delivery_target) %>%</title></line>
       <% points.each_with_index do |point, index| %>
         <text x="<%= geometry[:series].first[index][:x] %>" y="268" text-anchor="middle"><%= format_date(point[:date]) %></text>
       <% end %>
