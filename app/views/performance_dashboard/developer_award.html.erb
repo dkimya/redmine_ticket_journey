@@ -50,7 +50,7 @@
       <p><strong><%= @award_leader[:owner] ? "Provisional leader: #{@award_leader[:owner].name}" : 'No provisional leader' %></strong> — <%= @award_leader[:message] %></p>
       <% if !@award_v10ha_preview && @award_entries.any? { |entry| entry[:pending_escalation] } %><p class="periodic-provisional">QA escalation required. Selection is held until outstanding escalations are resolved in Review &amp; Resolve.</p><% end %>
       <div class="autoscroll"><table class="list developer-award-comparison">
-        <thead><tr><th>Rank</th><th>Developer</th><% TicketJourney::DeveloperAward::CRITERIA.each do |key, definition| %><th><%= @award_v10ha_preview && key == 'age' ? 'Net Ticket Age' : definition[:label] %> (<%= definition[:unit] %>)<br><small><%= fmt.call(@award_config["award_#{key}_weight"], 1) %>% weight</small></th><% end %><th>Adjusted points / 100</th><th>Eligibility</th><th>Review &amp; Resolve</th></tr></thead>
+        <thead><tr><th>Rank</th><th>Developer</th><% TicketJourney::DeveloperAward::CRITERIA.each do |key, definition| %><th><%= definition[:label] %> (<%= definition[:unit] %>)<br><small><%= fmt.call(@award_config["award_#{key}_weight"], 1) %>% weight</small></th><% end %><th>Adjusted points / 100</th><th>Eligibility</th><th>Review &amp; Resolve</th></tr></thead>
         <tbody><% @award_entries.each do |entry| %>
           <tr><td><%= entry[:rank] || '—' %></td><th scope="row"><a href="#award-owner-<%= entry[:owner].id %>"><%= entry[:owner].name %></a></th>
           <% entry[:criteria].each_value do |item| %><td title="<%= item[:actual]&.to_f %>"><%= fmt.call(item[:actual]) %><% if @award_v10ha_preview %><br><small><%= item[:check] %></small><% elsif item[:check] == 'Pending' && item[:actual] %><br><small>Coverage pending</small><% end %></td><% end %>
@@ -76,7 +76,7 @@
               end %>
             <% raw_item = entry[:raw][:criteria].fetch(key) %>
             <% excluded_count = Array(entry[:exclusions][key]).size %>
-            <tr><th scope="row"><%= @award_v10ha_preview && key == 'age' ? 'Net Ticket Age' : item[:label] %></th><td>
+            <tr><th scope="row"><%= item[:label] %></th><td>
               <% if !(@award_v10ha_preview && key == 'age') && !(key == 'delivery' && entry[:baseline]) && developer_award_source_link?(tab, metric) && excluded_count.zero? %><%= performance_drilldown_link input, performance_dashboard_path(@project, **context, tab: tab, metric: metric) %><% else %><%= input %><% if !(@award_v10ha_preview && key == 'age') && developer_award_source_link?(tab, metric) %> · <%= performance_drilldown_link 'Original source', performance_dashboard_path(@project, **context, tab: tab, metric: metric) %><% end %><% end %>
               <% if excluded_count.positive? %><br><small><%= excluded_count %> award-only exclusions; original sources retain these tickets.</small><% end %>
               <% if item[:reason] %><br><small><%= item[:reason] %></small><% end %>
