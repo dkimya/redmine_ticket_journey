@@ -146,6 +146,10 @@ form remains the no-JavaScript fallback.
 
 ## Performance detail levels
 
+The Ad-Hoc permission migration grants **View Ad-Hoc Report** to Project
+Manager. Verify a saved Ad-Hoc drill-down returns 403 for a role without that
+grant, while Live and Periodic links still follow their existing permissions.
+
 Run the plugin migrations and publish the updated plugin assets. The migration
 preserves current access by making previously inherited lower levels explicit.
 Review and narrow those grants in Roles and permissions.

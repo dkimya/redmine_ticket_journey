@@ -12,7 +12,7 @@
     <% end %>
   <% end %>
   <%= link_to 'Ad-Hoc Report', performance_dashboard_path(@project, **ad_hoc_section_params(@performance_tab)),
-    class: "performance-tab#{' is-active' if @ad_hoc}", aria: { current: (@ad_hoc ? 'page' : nil) } %>
+    class: "performance-tab#{' is-active' if @ad_hoc}", aria: { current: (@ad_hoc ? 'page' : nil) } if performance_ad_hoc_visible? %>
   <% if developer_award_allowed?(@project) %>
     <%= link_to 'Developer of the Month', performance_developer_award_path(@project), class: 'performance-tab' %>
   <% end %>

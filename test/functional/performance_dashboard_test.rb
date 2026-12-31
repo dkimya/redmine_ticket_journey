@@ -564,7 +564,8 @@ class PerformanceDashboardTest < ActionController::TestCase
   test 'performance permissions enforce exact levels for sections and direct drill-downs' do
     actor = User.find(2)
     actor.update!(status: Principal::STATUS_ACTIVE)
-    role = Role.create!(name: 'Performance review', permissions: [:view_issues, :view_performance_time_level_2])
+    role = Role.create!(name: 'Performance review',
+      permissions: [:view_issues, :view_performance_time_level_2, :view_performance_ad_hoc])
     member = Member.find_or_initialize_by(project: @project, user: actor)
     member.role_ids = [role.id]
     member.save!
@@ -599,6 +600,35 @@ class PerformanceDashboardTest < ActionController::TestCase
     })
     Setting.plugin_redmine_ticket_journey = settings
     get :index, params: context.merge(ad_hoc: '1', dashboard_type: 'periodic', rsd: '', metric: 'time_due_today')
+    assert_response :forbidden
+  end
+
+  test 'Ad-Hoc permission gates navigation and saved requests separately from tab access' do
+    actor = User.find(2)
+    actor.update!(status: Principal::STATUS_ACTIVE)
+    role = Role.create!(name: 'Time viewer', permissions: [:view_issues, :view_performance_time_level_1])
+    member = Member.find_or_initialize_by(project: @project, user: actor)
+    member.role_ids = [role.id]
+    member.save!
+    @request.session[:user_id] = actor.id
+    context = { project_id: @project.identifier, tab: 'time' }
+    Issue.expects(:visible).never
+
+    [{}, { dashboard_type: 'periodic' }].each do |mode|
+      get :index, params: context.merge(mode)
+      assert_response :success
+      assert_select '.performance-type-tabs a', text: 'Ad-Hoc Report', count: 0
+    end
+    get :index, params: context.merge(ad_hoc: '1', rsd: '', metric: 'time_due_today')
+    assert_response :forbidden
+
+    role.add_permission!(:view_performance_ad_hoc)
+    get :index, params: context.merge(ad_hoc: '1', rsd: '')
+    assert_response :success
+    assert_select '.performance-type-tabs a[aria-current="page"]', text: 'Ad-Hoc Report'
+    get :index, params: context.merge(ad_hoc: '1', tab: 'qa')
+    assert_response :forbidden
+    get :index, params: context.merge(ad_hoc: '1', rsd: '', metric: 'time_due_today')
     assert_response :forbidden
   end
 

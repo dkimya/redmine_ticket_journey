@@ -111,6 +111,10 @@ remains intact.
 
 ## Ad-Hoc Report
 
+Ad-Hoc requires **View Ad-Hoc Report** on the selected project and on each
+contributing subproject. Existing tab and drill-down grants also apply.
+The upgrade grants the new permission to the Project Manager role.
+
 The Ad-Hoc Report has Tickets, Returns, Time, and QA / Testers sections. From
 defaults to the first day of the month and To defaults to today. A blank From
 runs the Live Snapshot at To. A filled From runs the Periodic Report through To.

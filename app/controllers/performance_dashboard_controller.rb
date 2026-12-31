@@ -3,10 +3,11 @@ require 'digest'
 class PerformanceDashboardController < ApplicationController
   before_action :find_project
   before_action :authorize
+  before_action :authorize_ad_hoc, only: [:index, :qa_correction, :qa_reason_assignment]
   menu_item :performance_dashboard
   helper :queries
   helper_method :performance_tab_visible?, :performance_section_visible?, :performance_detail_visible?
-  helper_method :developer_award_allowed?, :developer_award_source_link?
+  helper_method :developer_award_allowed?, :developer_award_source_link?, :performance_ad_hoc_visible?
 
   def developer_award_resolution
     return render_403 unless developer_award_allowed?(@project) && User.current.allowed_to?(:manage_developer_award_decisions, @project)
@@ -501,6 +502,14 @@ class PerformanceDashboardController < ApplicationController
   end
 
   private
+
+  def authorize_ad_hoc
+    render_403 if params[:ad_hoc] == '1' && !performance_ad_hoc_visible?
+  end
+
+  def performance_ad_hoc_visible?
+    User.current.allowed_to?(:view_performance_ad_hoc, @project)
+  end
 
   def prepare_ad_hoc_report
     @date = Date.iso8601(params.fetch(:red, params[:as_of].presence || Date.current.iso8601).to_s)
@@ -1602,7 +1611,13 @@ class PerformanceDashboardController < ApplicationController
 
     # Use the same project population for summaries and drill-downs. A report
     # opened at the parent must not increase access to a child's data.
-    ids = @performance_project_access_ids ||= performance_source_project_ids(scope, @performance_tab)
+    ids = @performance_project_access_ids ||= begin
+      projects = scope
+      if params[:ad_hoc] == '1'
+        projects = scope.select { |project| User.current.allowed_to?(:view_performance_ad_hoc, project) }
+      end
+      performance_source_project_ids(projects, @performance_tab)
+    end
     scope.where(id: ids).select(:id)
   end
 
